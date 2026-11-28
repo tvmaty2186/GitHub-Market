@@ -7,185 +7,144 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.VpnService
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
+/** Galería de juegos para el chico: toca un juego y se abre protegido. */
 class MainActivity : Activity() {
 
-    private val blue = Color.parseColor("#1D2B64")
-    private val sun = Color.parseColor("#FFD23F")
-    private val coral = Color.parseColor("#FF5A3C")
-    private val green = Color.parseColor("#2F9E6B")
-
-    private lateinit var big: Button
-    private lateinit var status: TextView
+    private lateinit var col: LinearLayout
+    private var pendingLaunch: String? = null
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun round(color: Int, r: Int = 20) = GradientDrawable().apply { cornerRadius = dp(r).toFloat(); setColor(color) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = blue
-
-        val col = LinearLayout(this).apply {
+        window.statusBarColor = Config.BLUE
+        col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(32), dp(24), dp(32))
+            setPadding(dp(16), dp(24), dp(16), dp(24))
         }
-
-        col.addView(TextView(this).apply {
-            text = "Juegos sin publicidad"
-            textSize = 30f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        })
-        col.addView(TextView(this).apply {
-            text = "Frena los anuncios de los jueguitos y el contenido para adultos."
-            textSize = 17f
-            setTextColor(Color.parseColor("#D9DDFF"))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(32))
-        })
-
-        big = Button(this).apply {
-            textSize = 26f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(blue)
-            isAllCaps = false
-            elevation = dp(8).toFloat()
-            setOnClickListener { toggle() }
-        }
-        col.addView(big, LinearLayout.LayoutParams(dp(240), dp(240)))
-
-        status = TextView(this).apply {
-            textSize = 19f
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(24), 0, dp(24))
-        }
-        col.addView(status)
-        warn = buildWarn()
-        col.addView(warn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
-
-        col.addView(Button(this).apply {
-            text = "Que se active solo al prender el celular"
-            isAllCaps = false
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat(); setStroke(dp(2), Color.WHITE)
-            }
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            setOnClickListener { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        col.addView(Button(this).apply {
-            text = "Ver a qué se conectaron los juegos"
-            isAllCaps = false
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat(); setStroke(dp(2), Color.WHITE)
-            }
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            setOnClickListener { showLog() }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
-
-        col.addView(TextView(this).apply {
-            text = "En esa pantalla tocá el engranaje de \"Juegos sin publicidad\" y activá " +
-                "\"VPN siempre activada\".\n\nEl internet sigue funcionando normal. " +
-                "Si algún juego te pide mirar un video para seguir, puede que ese no ande: " +
-                "apagá el bloqueo un momento."
-            textSize = 15f
-            setTextColor(Color.parseColor("#B9BDE0"))
-            setPadding(0, dp(16), 0, 0)
-        })
-
         setContentView(ScrollView(this).apply {
-            setBackgroundColor(blue)
-            isFillViewport = true
-            addView(col)
+            setBackgroundColor(Config.BLUE); isFillViewport = true; addView(col)
         })
     }
 
     override fun onResume() {
         super.onResume()
-        refresh()
-    }
-
-    private fun toggle() {
-        if (BlockerVpnService.running) {
-            startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_STOP))
-            big.postDelayed({ refresh() }, 400)
-        } else {
-            val ask = VpnService.prepare(this)
-            if (ask != null) startActivityForResult(ask, 1) else start()
+        // si la protección debería estar encendida y no lo está, la prende sola
+        if (Config.wantOn(this) && !BlockerVpnService.running && Config.games(this).isNotEmpty()
+            && VpnService.prepare(this) == null) {
+            startService(Intent(this, BlockerVpnService::class.java))
+            col.postDelayed({ render() }, 500)
         }
+        render()
     }
 
-    private fun start() {
+    private fun render() {
+        col.removeAllViews()
+        col.addView(TextView(this).apply {
+            text = "Mis juegos"
+            textSize = 32f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        })
+
+        val on = BlockerVpnService.running
+        col.addView(TextView(this).apply {
+            text = if (on) "🛡  Protegido: sin anuncios" else "⚠  Protección apagada"
+            textSize = 17f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(if (on) Color.WHITE else Config.BLUE)
+            background = round(if (on) Config.GREEN else Config.SUN, 30)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10); bottomMargin = dp(20) })
+
+        val games = Config.games(this).mapNotNull { pkg ->
+            try {
+                val ai = packageManager.getApplicationInfo(pkg, 0)
+                Triple(pkg, packageManager.getApplicationLabel(ai).toString(), packageManager.getApplicationIcon(ai))
+            } catch (_: Exception) { null }
+        }.sortedBy { it.second.lowercase() }
+
+        if (games.isEmpty()) {
+            col.addView(TextView(this).apply {
+                text = "Todavía no hay juegos.\n\nUn adulto tiene que mantener apretado el botón \"Padres\" de abajo y elegir los juegos."
+                textSize = 20f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(40), 0, dp(40))
+            })
+        } else {
+            var row: LinearLayout? = null
+            games.forEachIndexed { i, (pkg, label, icon) ->
+                if (i % 3 == 0) {
+                    row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    col.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+                }
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    background = round(Color.parseColor("#2A3A80"))
+                    setPadding(dp(8), dp(14), dp(8), dp(12))
+                    setOnClickListener { play(pkg) }
+                    addView(ImageView(this@MainActivity).apply { setImageDrawable(icon) }, LinearLayout.LayoutParams(dp(68), dp(68)))
+                    addView(TextView(this@MainActivity).apply {
+                        text = label; textSize = 14f; maxLines = 2
+                        setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                        setPadding(0, dp(8), 0, 0)
+                    })
+                }
+                row!!.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5); marginEnd = dp(5) })
+            }
+            // completa la última fila para que los cuadros no se estiren
+            val rest = (3 - games.size % 3) % 3
+            repeat(rest) { row!!.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(5); marginEnd = dp(5) }) }
+        }
+
+        col.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        col.addView(Button(this).apply {
+            text = "⚙  Padres (mantené apretado)"
+            isAllCaps = false
+            textSize = 15f
+            setTextColor(Config.SOFT)
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setStroke(dp(1), Config.SOFT) }
+            setOnClickListener { Toast.makeText(this@MainActivity, "Mantené apretado 2 segundos", Toast.LENGTH_SHORT).show() }
+            setOnLongClickListener { startActivity(Intent(this@MainActivity, ParentActivity::class.java)); true }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+    }
+
+    private fun play(pkg: String) {
+        if (BlockerVpnService.running) { launch(pkg); return }
+        val ask = VpnService.prepare(this)
+        if (ask != null) { pendingLaunch = pkg; startActivityForResult(ask, 7); return }
         startService(Intent(this, BlockerVpnService::class.java))
-        big.postDelayed({ refresh() }, 600)
+        Config.setWantOn(this, true)
+        col.postDelayed({ launch(pkg) }, 600)
+    }
+
+    private fun launch(pkg: String) {
+        val i = packageManager.getLaunchIntentForPackage(pkg)
+        if (i == null) Toast.makeText(this, "No se pudo abrir el juego", Toast.LENGTH_SHORT).show()
+        else startActivity(i)
     }
 
     @Deprecated("Activity API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 1 && resultCode == RESULT_OK) start()
-    }
-
-    private fun refresh() {
-        val on = BlockerVpnService.running
-        big.text = if (on) "ACTIVADO\n✓" else "ACTIVAR"
-        big.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(if (on) green else sun)
-            setStroke(dp(6), Color.WHITE)
+        val pkg = pendingLaunch ?: return
+        pendingLaunch = null
+        if (requestCode == 7 && resultCode == RESULT_OK) {
+            startService(Intent(this, BlockerVpnService::class.java))
+            Config.setWantOn(this, true)
+            col.postDelayed({ launch(pkg) }, 600)
         }
-        big.setTextColor(if (on) Color.WHITE else blue)
-        status.text = if (on) "Bloqueo encendido. Tocá el círculo para apagarlo."
-                      else "Bloqueo apagado. Tocá el círculo para encenderlo."
-        status.setTextColor(if (on) Color.parseColor("#8FE3B8") else coral)
-        val strict = try {
-            Settings.Global.getString(contentResolver, "private_dns_mode") == "hostname"
-        } catch (_: Exception) { false }
-        warn.visibility = if (strict) android.view.View.VISIBLE else android.view.View.GONE
-    }
-
-    private lateinit var warn: Button
-
-    private fun showLog() {
-        val lines = synchronized(BlockerVpnService.log) { BlockerVpnService.log.toList() }
-        val text = if (lines.isEmpty()) "Todavía no hay nada. Activá el bloqueo, jugá un rato y volvé a mirar."
-                   else lines.joinToString("\n")
-        val tv = TextView(this).apply {
-            this.text = text; textSize = 13f; setTextIsSelectable(true)
-            setPadding(dp(20), dp(12), dp(20), dp(12))
-        }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("⛔ bloqueado   ✓ permitido")
-            .setView(ScrollView(this).apply { addView(tv) })
-            .setPositiveButton("Copiar todo") { _, _ ->
-                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("dominios", text))
-                android.widget.Toast.makeText(this, "Copiado. Pegalo en el chat.", android.widget.Toast.LENGTH_LONG).show()
-            }
-            .setNegativeButton("Cerrar", null)
-            .show()
-    }
-
-    private fun buildWarn(): Button = Button(this).apply {
-        text = "⚠ Tenés un \"DNS privado\" puesto a mano y choca con esta app " +
-            "(te deja sin internet). Tocá acá, entrá a DNS privado y elegí \"Desactivado\" o \"Automático\"."
-        isAllCaps = false
-        textSize = 16f
-        setTextColor(blue)
-        background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(sun) }
-        setPadding(dp(16), dp(14), dp(16), dp(14))
-        setOnClickListener { startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
     }
 }

@@ -1,0 +1,203 @@
+package ar.maty.juegossinpublicidad
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.VpnService
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+
+/** Zona de padres: elegir juegos, modo de cada uno, encender/apagar y ver el registro. */
+class ParentActivity : Activity() {
+
+    private lateinit var col: LinearLayout
+    private var showAll = false
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private class App(val pkg: String, val label: String, val ai: ApplicationInfo, val isGame: Boolean)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Config.BLUE
+        col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(20), dp(16), dp(32))
+        }
+        setContentView(ScrollView(this).apply { setBackgroundColor(Color.WHITE); addView(col) })
+    }
+
+    override fun onResume() { super.onResume(); render() }
+
+    private fun title(t: String, size: Float = 22f) = TextView(this).apply {
+        text = t; textSize = size; setTypeface(typeface, Typeface.BOLD); setTextColor(Config.BLUE)
+        setPadding(0, dp(18), 0, dp(8))
+    }
+
+    private fun note(t: String) = TextView(this).apply {
+        text = t; textSize = 15f; setTextColor(Color.parseColor("#4B5486")); setPadding(0, 0, 0, dp(8))
+    }
+
+    private fun btn(t: String, filled: Boolean = false, onClick: () -> Unit) = Button(this).apply {
+        text = t; isAllCaps = false; textSize = 16f
+        setTextColor(if (filled) Config.BLUE else Config.BLUE)
+        background = GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat()
+            if (filled) setColor(Config.SUN) else setStroke(dp(2), Config.BLUE)
+        }
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        setOnClickListener { onClick() }
+    }
+
+    private fun addFull(v: android.view.View) =
+        col.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+    private fun render() {
+        col.removeAllViews()
+        col.addView(title("Zona de padres", 28f))
+
+        // ----- encendido -----
+        val on = BlockerVpnService.running
+        addFull(btn(if (on) "🛡  Protección ENCENDIDA — tocá para apagar" else "⚠  Protección APAGADA — tocá para encender", filled = !on) {
+            if (on) {
+                Config.setWantOn(this, false)
+                startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_STOP))
+                col.postDelayed({ render() }, 400)
+            } else turnOn()
+        })
+        if (BlockerVpnService.listInfo.isNotEmpty()) col.addView(note(BlockerVpnService.listInfo))
+
+        val strict = try { Settings.Global.getString(contentResolver, "private_dns_mode") == "hostname" } catch (_: Exception) { false }
+        if (strict) addFull(btn("⚠ Tenés un \"DNS privado\" puesto a mano y choca con esta app. Tocá, entrá a DNS privado y elegí \"Automático\".", filled = true) {
+            startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+        })
+
+        // ----- juegos -----
+        col.addView(title("Juegos de la galería"))
+        col.addView(note("Tildá los juegos que querés que aparezcan. Cada uno tiene su modo:\n" +
+            "• Sin internet: cero anuncios. Para jueguitos que andan sin conexión.\n" +
+            "• Filtrado: tiene internet pero sin anuncios ni contenido para adultos.\n" +
+            "WhatsApp, llamadas y el resto del celular no se tocan."))
+
+        val selected = Config.games(this)
+        val apps = launchableApps()
+        val list = if (showAll) apps else apps.filter { it.isGame || it.pkg in selected }
+        if (list.isEmpty()) col.addView(note("No encontré juegos marcados como juego. Tocá \"Mostrar todas las apps\"."))
+        list.forEach { addRow(it, it.pkg in selected) }
+
+        addFull(btn(if (showAll) "Mostrar solo juegos" else "Mostrar todas las apps") { showAll = !showAll; render() })
+
+        // ----- herramientas -----
+        col.addView(title("Herramientas"))
+        addFull(btn("Ver a qué se conectaron los juegos") { showLog() })
+        addFull(btn("Actualizar la lista de anuncios ahora") {
+            startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_UPDATE))
+            Toast.makeText(this, "Actualizando… tarda unos segundos", Toast.LENGTH_LONG).show()
+            col.postDelayed({ render() }, 6000)
+        })
+        addFull(btn("Que se active sola al prender el celular") {
+            AlertDialog.Builder(this).setMessage("En la pantalla que se abre, tocá el engranaje de \"Juegos sin publicidad\" y activá \"VPN siempre activada\".")
+                .setPositiveButton("Ir") { _, _ -> startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }.show()
+        })
+        addFull(btn("Que el chico no pueda salir de la galería") {
+            AlertDialog.Builder(this).setTitle("Fijar la galería").setMessage(
+                "1. Ajustes → Seguridad y privacidad → Más ajustes de seguridad → Fijar ventanas (activalo y pedí el patrón para desfijar).\n" +
+                "2. Abrí la galería, tocá el botón de apps recientes (|||), tocá el ícono de esta app arriba y elegí \"Fijar esta app\".\n\n" +
+                "Para salir: mantené apretados Atrás y Recientes a la vez.")
+                .setPositiveButton("Entendido", null).show()
+        })
+    }
+
+    private fun addRow(a: App, isSel: Boolean) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat(); setColor(if (isSel) Color.parseColor("#FFF3C4") else Color.parseColor("#F3F4FA"))
+            }
+        }
+        row.addView(ImageView(this).apply { setImageDrawable(packageManager.getApplicationIcon(a.ai)) }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        row.addView(CheckBox(this).apply {
+            text = a.label; textSize = 16f; isChecked = isSel; setTextColor(Config.BLUE)
+            setOnCheckedChangeListener { _, c -> Config.setGame(this@ParentActivity, a.pkg, c); Config.reload(this@ParentActivity); render() }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        if (isSel) {
+            val off = Config.offline(this, a.pkg)
+            row.addView(Button(this).apply {
+                text = if (off) "Sin internet" else "Filtrado"
+                isAllCaps = false; textSize = 14f
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(if (off) Config.CORAL else Config.GREEN) }
+                setOnClickListener { Config.setOffline(this@ParentActivity, a.pkg, !off); Config.reload(this@ParentActivity); render() }
+            }, LinearLayout.LayoutParams(dp(120), dp(44)))
+        }
+        col.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+    }
+
+    private fun launchableApps(): List<App> {
+        val pm = packageManager
+        val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(main, 0)
+            .map { it.activityInfo.applicationInfo }
+            .distinctBy { it.packageName }
+            .filter { it.packageName != packageName }
+            .map { ai ->
+                @Suppress("DEPRECATION")
+                val game = (Build.VERSION.SDK_INT >= 26 && ai.category == ApplicationInfo.CATEGORY_GAME) ||
+                    (ai.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+                App(ai.packageName, pm.getApplicationLabel(ai).toString(), ai, game)
+            }
+            .sortedWith(compareBy({ !it.isGame }, { it.label.lowercase() }))
+    }
+
+    private fun turnOn() {
+        if (Config.games(this).isEmpty()) {
+            Toast.makeText(this, "Primero tildá al menos un juego", Toast.LENGTH_LONG).show(); return
+        }
+        Config.setWantOn(this, true)
+        val ask = VpnService.prepare(this)
+        if (ask != null) startActivityForResult(ask, 9)
+        else { startService(Intent(this, BlockerVpnService::class.java)); col.postDelayed({ render() }, 600) }
+    }
+
+    @Deprecated("Activity API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 9 && resultCode == RESULT_OK) {
+            startService(Intent(this, BlockerVpnService::class.java)); col.postDelayed({ render() }, 600)
+        }
+    }
+
+    private fun showLog() {
+        val lines = synchronized(BlockerVpnService.log) { BlockerVpnService.log.toList() }
+        val text = if (lines.isEmpty()) "Todavía no hay nada. Encendé la protección, jugá un rato y volvé a mirar."
+                   else lines.joinToString("\n")
+        val tv = TextView(this).apply {
+            this.text = text; textSize = 13f; setTextIsSelectable(true); setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("🚫 sin internet   ⛔ anuncio   ✓ permitido")
+            .setView(ScrollView(this).apply { addView(tv) })
+            .setPositiveButton("Copiar todo") { _, _ ->
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("dominios", text))
+                Toast.makeText(this, "Copiado. Pegalo en el chat.", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Cerrar", null).show()
+    }
+}
