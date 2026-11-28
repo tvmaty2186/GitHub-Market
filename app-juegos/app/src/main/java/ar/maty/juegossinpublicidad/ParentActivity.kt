@@ -42,7 +42,41 @@ class ParentActivity : Activity() {
         setContentView(ScrollView(this).apply { setBackgroundColor(Color.WHITE); addView(col) })
     }
 
-    override fun onResume() { super.onResume(); render() }
+    // limpieza de caché guiada: Android no deja que una app borre la caché de otra,
+    // así que abrimos la pantalla de cada juego, uno atrás del otro.
+    private var cleanQueue = ArrayList<Pair<String, String>>()
+    private var cleanStarted = false
+
+    override fun onResume() {
+        super.onResume()
+        render()
+        if (cleanStarted) nextClean()
+    }
+
+    private fun startClean() {
+        cleanQueue = ArrayList(Config.games(this).mapNotNull { pkg ->
+            try { pkg to packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }
+            catch (_: Exception) { null }
+        }.sortedBy { it.second.lowercase() })
+        if (cleanQueue.isEmpty()) { Toast.makeText(this, "No hay juegos en la galería", Toast.LENGTH_SHORT).show(); return }
+        AlertDialog.Builder(this).setTitle("Limpiar caché de ${cleanQueue.size} juegos")
+            .setMessage("Te voy a abrir la pantalla de cada juego, uno por uno.\n\nEn cada una tocá:\n" +
+                "  1. Almacenamiento\n  2. Borrar caché (NO \"Borrar datos\", que borra el progreso)\n  3. Atrás ← hasta volver acá\n\n" +
+                "Y te abro el siguiente.")
+            .setPositiveButton("Empezar") { _, _ -> cleanStarted = true; nextClean() }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun nextClean() {
+        if (cleanQueue.isEmpty()) {
+            cleanStarted = false
+            AlertDialog.Builder(this).setMessage("✓ Listo, se limpiaron todos los juegos.").setPositiveButton("OK", null).show()
+            return
+        }
+        val (pkg, label) = cleanQueue.removeAt(0)
+        Toast.makeText(this, "$label: Almacenamiento → Borrar caché → Atrás", Toast.LENGTH_LONG).show()
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")))
+    }
 
     private fun title(t: String, size: Float = 22f) = TextView(this).apply {
         text = t; textSize = size; setTypeface(typeface, Typeface.BOLD); setTextColor(Config.BLUE)
@@ -105,6 +139,7 @@ class ParentActivity : Activity() {
         // ----- herramientas -----
         col.addView(title("Herramientas"))
         addFull(btn("Ver a qué se conectaron los juegos") { showLog() })
+        addFull(btn("🧹 Limpiar caché de todos los juegos") { startClean() })
         addFull(btn("Actualizar la lista de anuncios ahora") {
             startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_UPDATE))
             Toast.makeText(this, "Actualizando… tarda unos segundos", Toast.LENGTH_LONG).show()
