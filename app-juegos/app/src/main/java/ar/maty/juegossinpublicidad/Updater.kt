@@ -84,8 +84,8 @@ object Updater {
     }
 
     fun share(a: Activity) {
-        val text = "Te paso \"Juegos sin publicidad\": una app gratis que bloquea los anuncios de los jueguitos " +
-            "de los chicos (incluidos los de adultos y apuestas). WhatsApp y las llamadas siguen andando normal.\n\n" +
+        val text = "Te paso \"Juegos sin publicidad\": una app gratis para jugar sin anuncios. Bloquea la publicidad " +
+            "de los juegos (incluida la de adultos y apuestas). WhatsApp y las llamadas siguen andando normal.\n\n" +
             "Descargala desde el celular acá:\n$APK_URL\n\n" +
             "Al instalarla, si el celular pregunta, tocá \"Permitir\" / \"Instalar de todas formas\"."
         a.startActivity(Intent.createChooser(

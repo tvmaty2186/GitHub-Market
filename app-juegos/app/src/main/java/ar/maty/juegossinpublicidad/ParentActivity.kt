@@ -159,7 +159,7 @@ class ParentActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
-        col.addView(title("Zona de padres", 28f))
+        col.addView(title("Configuración", 28f))
 
         // ----- encendido -----
         val on = BlockerVpnService.running
@@ -194,7 +194,7 @@ class ParentActivity : Activity() {
 
         // ----- herramientas -----
         col.addView(title("Herramientas"))
-        addFull(btn("📤  Compartir la app con otros padres", filled = true) { Updater.share(this) })
+        addFull(btn("📤  Compartir", filled = true) { Updater.share(this) })
         addFull(btn("Ver a qué se conectaron los juegos") { showLog() })
         // Limpieza de caché en stand-by: cleanClicked() sigue en el código, sin botón por ahora.
         addFull(btn("Actualizar la lista de anuncios ahora") {
@@ -206,7 +206,7 @@ class ParentActivity : Activity() {
             AlertDialog.Builder(this).setMessage("En la pantalla que se abre, tocá el engranaje de \"Juegos sin publicidad\" y activá \"VPN siempre activada\".")
                 .setPositiveButton("Ir") { _, _ -> startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }.show()
         })
-        addFull(btn("Que el chico no pueda salir de la galería") {
+        addFull(btn("Que no se pueda salir de la galería") {
             AlertDialog.Builder(this).setTitle("Fijar la galería").setMessage(
                 "1. Ajustes → Seguridad y privacidad → Más ajustes de seguridad → Fijar ventanas (activalo y pedí el patrón para desfijar).\n" +
                 "2. Abrí la galería, tocá el botón de apps recientes (|||), tocá el ícono de esta app arriba y elegí \"Fijar esta app\".\n\n" +

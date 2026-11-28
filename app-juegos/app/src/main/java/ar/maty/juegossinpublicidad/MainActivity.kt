@@ -51,12 +51,21 @@ class MainActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
-        col.addView(TextView(this).apply {
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(TextView(this).apply {
             text = "Mis juegos"
             textSize = 32f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.WHITE)
-        })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(ImageView(this).apply {
+            setImageResource(android.R.drawable.ic_menu_share)
+            setColorFilter(Color.WHITE)
+            contentDescription = "Compartir"
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { Updater.share(this@MainActivity) }
+        }, LinearLayout.LayoutParams(dp(52), dp(52)))
+        col.addView(head)
 
         val on = BlockerVpnService.running
         col.addView(TextView(this).apply {
@@ -77,7 +86,7 @@ class MainActivity : Activity() {
 
         if (games.isEmpty()) {
             col.addView(TextView(this).apply {
-                text = "Todavía no hay juegos.\n\nUn adulto tiene que mantener apretado el botón \"Padres\" de abajo y elegir los juegos."
+                text = "Todavía no hay juegos.\n\nMantené apretado el botón \"Configuración\" de abajo y elegí los juegos."
                 textSize = 20f
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
@@ -112,12 +121,12 @@ class MainActivity : Activity() {
 
         col.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         col.addView(Button(this).apply {
-            text = "⚙  Padres (mantené apretado)"
+            text = "⚙  Configuración"
             isAllCaps = false
             textSize = 15f
             setTextColor(Config.SOFT)
             background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setStroke(dp(1), Config.SOFT) }
-            setOnClickListener { Toast.makeText(this@MainActivity, "Mantené apretado 2 segundos", Toast.LENGTH_SHORT).show() }
+            setOnClickListener { Toast.makeText(this@MainActivity, "Mantené apretado 2 segundos para entrar", Toast.LENGTH_SHORT).show() }
             setOnLongClickListener { startActivity(Intent(this@MainActivity, ParentActivity::class.java)); true }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
     }
