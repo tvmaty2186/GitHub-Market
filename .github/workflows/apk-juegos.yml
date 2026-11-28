@@ -1,0 +1,50 @@
+name: APK Juegos sin publicidad
+
+on:
+  push:
+    paths:
+      - 'app-juegos/**'
+      - '.github/workflows/apk-juegos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app-juegos
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar APK
+        run: gradle assembleRelease --no-daemon
+
+      - name: Renombrar
+        run: cp app/build/outputs/apk/release/app-release.apk JuegosSinPublicidad.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JuegosSinPublicidad
+          path: app-juegos/JuegosSinPublicidad.apk
+
+      - name: Publicar para descargar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-juegos --yes --cleanup-tag || true
+          gh release create apk-juegos JuegosSinPublicidad.apk \
+            --title "Juegos sin publicidad" \
+            --notes "Descargá JuegosSinPublicidad.apk desde el celular e instalalo." \
+            --target "${{ github.sha }}"
