@@ -165,7 +165,6 @@ class ParentActivity : Activity() {
         val on = BlockerVpnService.running
         addFull(btn(if (on) "🛡  Protección ENCENDIDA — tocá para apagar" else "⚠  Protección APAGADA — tocá para encender", filled = !on) {
             if (on) {
-                Config.setWantOn(this, false)
                 startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_STOP))
                 col.postDelayed({ render() }, 400)
             } else turnOn()
@@ -202,9 +201,10 @@ class ParentActivity : Activity() {
             Toast.makeText(this, "Actualizando… tarda unos segundos", Toast.LENGTH_LONG).show()
             col.postDelayed({ render() }, 6000)
         })
-        addFull(btn("Que se active sola al prender el celular") {
-            AlertDialog.Builder(this).setMessage("En la pantalla que se abre, tocá el engranaje de \"Juegos sin publicidad\" y activá \"VPN siempre activada\".")
-                .setPositiveButton("Ir") { _, _ -> startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }.show()
+        addFull(btn(if (Config.usageGranted(this)) "✓ La llavecita se apaga sola al dejar de jugar"
+                    else "Que la llavecita se apague sola al dejar de jugar") {
+            if (Config.usageGranted(this)) Toast.makeText(this, "Ya está activado", Toast.LENGTH_SHORT).show()
+            else Config.openUsageSettings(this)
         })
     }
 
@@ -255,7 +255,6 @@ class ParentActivity : Activity() {
         if (Config.games(this).isEmpty()) {
             Toast.makeText(this, "Primero tildá al menos un juego", Toast.LENGTH_LONG).show(); return
         }
-        Config.setWantOn(this, true)
         val ask = VpnService.prepare(this)
         if (ask != null) startActivityForResult(ask, 9)
         else { startService(Intent(this, BlockerVpnService::class.java)); col.postDelayed({ render() }, 600) }

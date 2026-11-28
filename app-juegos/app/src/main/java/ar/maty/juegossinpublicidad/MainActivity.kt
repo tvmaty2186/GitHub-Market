@@ -40,13 +40,35 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Updater.check(this)
-        // si la protección debería estar encendida y no lo está, la prende sola
-        if (Config.wantOn(this) && !BlockerVpnService.running && Config.games(this).isNotEmpty()
-            && VpnService.prepare(this) == null) {
+        render()
+        autoStart()
+    }
+
+    private var askedVpn = false
+
+    /** Al abrir la app se prende sola la protección; se apaga sola al dejar de jugar. */
+    private fun autoStart() {
+        if (Config.games(this).isEmpty() || BlockerVpnService.running) return
+        val ask = VpnService.prepare(this)
+        if (ask == null) {
             startService(Intent(this, BlockerVpnService::class.java))
             col.postDelayed({ render() }, 500)
+            askUsageOnce()
+        } else if (!askedVpn) {
+            askedVpn = true
+            startActivityForResult(ask, 8)
         }
-        render()
+    }
+
+    private fun askUsageOnce() {
+        if (Config.usageGranted(this) || Config.askedUsage(this)) return
+        Config.setAskedUsage(this)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Que la llavecita se apague sola")
+            .setMessage("Para que la protección (la llavecita 🔑 de arriba) se apague sola cuando dejás de jugar, " +
+                "en la pantalla que se abre activá \"Juegos sin publicidad\".")
+            .setPositiveButton("Activar") { _, _ -> Config.openUsageSettings(this) }
+            .setNegativeButton("Ahora no", null).show()
     }
 
     private fun render() {
@@ -69,11 +91,12 @@ class MainActivity : Activity() {
 
         val on = BlockerVpnService.running
         col.addView(TextView(this).apply {
-            text = if (on) "🛡  Protegido: sin anuncios" else "⚠  Protección apagada"
+            text = if (on) "🛡  Protegido: sin anuncios" else "⚠  Protección apagada (tocá para encender)"
             textSize = 17f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(if (on) Color.WHITE else Config.BLUE)
             background = round(if (on) Config.GREEN else Config.SUN, 30)
+            if (!on) setOnClickListener { askedVpn = false; autoStart() }
             setPadding(dp(16), dp(10), dp(16), dp(10))
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10); bottomMargin = dp(20) })
 
@@ -131,12 +154,18 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
     }
 
+    @Deprecated("Activity API")
+    override fun onBackPressed() {
+        if (BlockerVpnService.running)
+            startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_STOP))
+        @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
     private fun play(pkg: String) {
         if (BlockerVpnService.running) { launch(pkg); return }
         val ask = VpnService.prepare(this)
         if (ask != null) { pendingLaunch = pkg; startActivityForResult(ask, 7); return }
         startService(Intent(this, BlockerVpnService::class.java))
-        Config.setWantOn(this, true)
         col.postDelayed({ launch(pkg) }, 600)
     }
 
@@ -149,12 +178,18 @@ class MainActivity : Activity() {
     @Deprecated("Activity API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 8) {
+            if (resultCode == RESULT_OK) {
+                startService(Intent(this, BlockerVpnService::class.java))
+                col.postDelayed({ render(); askUsageOnce() }, 500)
+            }
+            return
+        }
         val pkg = pendingLaunch ?: return
         pendingLaunch = null
         if (requestCode == 7 && resultCode == RESULT_OK) {
             startService(Intent(this, BlockerVpnService::class.java))
-            Config.setWantOn(this, true)
-            col.postDelayed({ launch(pkg) }, 600)
+                col.postDelayed({ launch(pkg) }, 600)
         }
     }
 }

@@ -49,6 +49,7 @@ class BlockerVpnService : VpnService() {
 
     private var tun: ParcelFileDescriptor? = null
     private var reader: Thread? = null
+    private var watcher: Thread? = null
     private var pool: ExecutorService? = null
     @Volatile private var blocked: Set<String> = emptySet()
     @Volatile private var offlineUids: Set<Int> = emptySet()
@@ -93,6 +94,40 @@ class BlockerVpnService : VpnService() {
         running = true
         reader = Thread({ loop(fd) }, "dns-reader").also { it.start() }
         Thread { updateList(force = false) }.start()
+        startWatcher(games)
+    }
+
+    // ---------- apagado automático ----------
+
+    /** Apps que no cuentan como "saliste": diálogos del sistema y Play Store (por anuncios). */
+    private val exempt = setOf("com.android.systemui", "com.android.vending", "com.android.vpndialogs",
+        "com.google.android.packageinstaller", "com.android.packageinstaller", "com.samsung.android.packageinstaller",
+        "com.google.android.permissioncontroller", "com.android.permissioncontroller")
+
+    private fun startWatcher(games: Set<String>) {
+        if (!Config.usageGranted(this)) return
+        val usm = getSystemService(android.app.usage.UsageStatsManager::class.java)
+        watcher = Thread({
+            var last: String? = null
+            var outside = 0
+            while (running && !Thread.currentThread().isInterrupted) {
+                try { Thread.sleep(4000) } catch (_: InterruptedException) { break }
+                val now = System.currentTimeMillis()
+                val ev = usm.queryEvents(now - 60_000, now)
+                val e = android.app.usage.UsageEvents.Event()
+                while (ev.hasNextEvent()) {
+                    ev.getNextEvent(e)
+                    if (e.eventType == 1) last = e.packageName  // pasó a primer plano
+                }
+                val inside = last == null || last == packageName || last in games || last in exempt
+                outside = if (inside) 0 else outside + 4
+                if (outside >= 16) {
+                    addLog("— Se apagó la protección: dejaste de jugar —")
+                    stopVpn(); stopSelf()
+                    break
+                }
+            }
+        }, "watcher").also { it.start() }
     }
 
     // ---------- listas ----------
@@ -205,6 +240,8 @@ class BlockerVpnService : VpnService() {
     private fun stopVpn() {
         running = false
         reader?.interrupt(); reader = null
+        if (Thread.currentThread() != watcher) watcher?.interrupt()
+        watcher = null
         try { tun?.close() } catch (_: Exception) {}
         tun = null
         pool?.shutdownNow(); pool = null
