@@ -206,13 +206,6 @@ class ParentActivity : Activity() {
             AlertDialog.Builder(this).setMessage("En la pantalla que se abre, tocá el engranaje de \"Juegos sin publicidad\" y activá \"VPN siempre activada\".")
                 .setPositiveButton("Ir") { _, _ -> startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }.show()
         })
-        addFull(btn("Que no se pueda salir de la galería") {
-            AlertDialog.Builder(this).setTitle("Fijar la galería").setMessage(
-                "1. Ajustes → Seguridad y privacidad → Más ajustes de seguridad → Fijar ventanas (activalo y pedí el patrón para desfijar).\n" +
-                "2. Abrí la galería, tocá el botón de apps recientes (|||), tocá el ícono de esta app arriba y elegí \"Fijar esta app\".\n\n" +
-                "Para salir: mantené apretados Atrás y Recientes a la vez.")
-                .setPositiveButton("Entendido", null).show()
-        })
     }
 
     private fun addRow(a: App, isSel: Boolean) {
