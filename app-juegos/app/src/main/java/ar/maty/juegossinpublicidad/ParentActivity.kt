@@ -53,6 +53,62 @@ class ParentActivity : Activity() {
         if (cleanStarted) nextClean()
     }
 
+    // ----- limpieza automática (modo técnico) -----
+
+    private fun cleanClicked() {
+        if (AdbTools.supported() && AdbTools.ready(this)) { autoClean(); return }
+        val opts = if (AdbTools.supported())
+            arrayOf("Configurar limpieza automática (una sola vez)", "Hacerlo a mano, juego por juego")
+        else arrayOf("Hacerlo a mano, juego por juego")
+        AlertDialog.Builder(this).setTitle("Limpiar caché")
+            .setItems(opts) { _, w -> if (opts[w].startsWith("Configurar")) setupStep1() else startClean() }
+            .show()
+    }
+
+    private fun autoClean() {
+        if (!AdbTools.onWifi(this)) {
+            AlertDialog.Builder(this).setMessage("Para la limpieza automática el celular tiene que estar conectado a un WiFi (es una regla de Android).")
+                .setPositiveButton("OK", null).show(); return
+        }
+        val dlg = AlertDialog.Builder(this).setTitle("🧹 Limpiando…")
+            .setMessage("Esperá unos segundos. Si aparece un aviso de \"depuración inalámbrica\", tocá \"Permitir\".")
+            .setCancelable(false).show()
+        val games = Config.games(this)
+        Thread {
+            val msg = AdbTools.clean(applicationContext, games)
+            runOnUiThread {
+                dlg.dismiss()
+                AlertDialog.Builder(this).setMessage(msg).setPositiveButton("OK", null).show()
+            }
+        }.start()
+    }
+
+    private fun setupStep1() {
+        AlertDialog.Builder(this).setTitle("Paso 1 de 2: Opciones de desarrollador")
+            .setMessage("Si ya las tenés activadas, tocá \"Ya está\".\n\n" +
+                "Si no: en la pantalla que se abre tocá \"Información de software\" y después tocá 7 veces seguidas " +
+                "\"Número de compilación\" hasta que diga que se activaron. Después volvé acá.")
+            .setPositiveButton("Ya está") { _, _ -> setupStep2() }
+            .setNeutralButton("Abrir Ajustes") { _, _ -> startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
+            .show()
+    }
+
+    private fun setupStep2() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 5)
+        AlertDialog.Builder(this).setTitle("Paso 2 de 2: Vincular")
+            .setMessage("Asegurate de estar conectado al WiFi. En la pantalla que se abre:\n\n" +
+                "1. Buscá y activá \"Depuración inalámbrica\" (si pregunta, elegí \"Permitir siempre en esta red\").\n" +
+                "2. Entrá a \"Depuración inalámbrica\" y tocá \"Vincular dispositivo con código de vinculación\".\n" +
+                "3. Con el código en pantalla, bajá la barra de notificaciones, tocá \"Escribir código\" en el aviso de esta app y escribí los 6 números.\n\n" +
+                "Cuando el aviso diga \"✓ Vinculado\", listo para siempre.")
+            .setPositiveButton("Ir") { _, _ ->
+                AdbTools.showCodeNotification(this)
+                startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+            }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
     private fun startClean() {
         cleanQueue = ArrayList(Config.games(this).mapNotNull { pkg ->
             try { pkg to packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }
@@ -139,7 +195,7 @@ class ParentActivity : Activity() {
         // ----- herramientas -----
         col.addView(title("Herramientas"))
         addFull(btn("Ver a qué se conectaron los juegos") { showLog() })
-        addFull(btn("🧹 Limpiar caché de todos los juegos") { startClean() })
+        addFull(btn("🧹 Limpiar caché de todos los juegos") { cleanClicked() })
         addFull(btn("Actualizar la lista de anuncios ahora") {
             startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_UPDATE))
             Toast.makeText(this, "Actualizando… tarda unos segundos", Toast.LENGTH_LONG).show()
