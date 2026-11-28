@@ -83,6 +83,18 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
+        col.addView(Button(this).apply {
+            text = "Ver a qué se conectaron los juegos"
+            isAllCaps = false
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat(); setStroke(dp(2), Color.WHITE)
+            }
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setOnClickListener { showLog() }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+
         col.addView(TextView(this).apply {
             text = "En esa pantalla tocá el engranaje de \"Juegos sin publicidad\" y activá " +
                 "\"VPN siempre activada\".\n\nEl internet sigue funcionando normal. " +
@@ -145,6 +157,26 @@ class MainActivity : Activity() {
     }
 
     private lateinit var warn: Button
+
+    private fun showLog() {
+        val lines = synchronized(BlockerVpnService.log) { BlockerVpnService.log.toList() }
+        val text = if (lines.isEmpty()) "Todavía no hay nada. Activá el bloqueo, jugá un rato y volvé a mirar."
+                   else lines.joinToString("\n")
+        val tv = TextView(this).apply {
+            this.text = text; textSize = 13f; setTextIsSelectable(true)
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("⛔ bloqueado   ✓ permitido")
+            .setView(ScrollView(this).apply { addView(tv) })
+            .setPositiveButton("Copiar todo") { _, _ ->
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("dominios", text))
+                android.widget.Toast.makeText(this, "Copiado. Pegalo en el chat.", android.widget.Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
 
     private fun buildWarn(): Button = Button(this).apply {
         text = "⚠ Tenés un \"DNS privado\" puesto a mano y choca con esta app " +

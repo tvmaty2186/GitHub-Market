@@ -67,3 +67,22 @@ openx.net
 mobfox.com
 kidoz.net
 superawesome.tv
+# Más redes de anuncios
+ogury.co
+ogury.io
+presage.io
+pubnative.net
+verve.com
+bigossp.com
+adsrvr.org
+adform.net
+smartadserver.com
+adsafeprotected.com
+moatads.com
+ad.gt
+admost.com
+yandex.net.adfox.ru
+adfox.ru
+tpbid.com
+mbridge.com
+appsflyer-ads.com

@@ -23,6 +23,11 @@ class BlockerVpnService : VpnService() {
         private const val FAKE_DNS = "10.111.222.2"
         private val UPSTREAM = listOf("94.140.14.15", "94.140.15.16") // AdGuard Familiar
         @Volatile var running = false
+        /** Últimos dominios consultados (más nuevo primero), para ver qué usa cada juego. */
+        val log = java.util.ArrayDeque<String>()
+        fun addLog(line: String) = synchronized(log) {
+            log.addFirst(line); while (log.size > 300) log.removeLast()
+        }
     }
 
     private var tun: ParcelFileDescriptor? = null
@@ -79,7 +84,9 @@ class BlockerVpnService : VpnService() {
     private fun handle(pkt: ByteArray, out: FileOutputStream) {
         try {
             val q = Packets.parseDnsQuery(pkt) ?: return
-            val answer = if (isBlocked(q.name)) {
+            val isBad = isBlocked(q.name)
+            addLog((if (isBad) "⛔ " else "✓ ") + q.name)
+            val answer = if (isBad) {
                 Packets.blockedAnswer(q.dns)
             } else {
                 forward(q.dns) ?: return
