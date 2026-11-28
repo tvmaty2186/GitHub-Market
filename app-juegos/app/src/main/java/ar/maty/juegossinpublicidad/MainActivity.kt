@@ -68,6 +68,8 @@ class MainActivity : Activity() {
             setPadding(0, dp(24), 0, dp(24))
         }
         col.addView(status)
+        warn = buildWarn()
+        col.addView(warn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
 
         col.addView(Button(this).apply {
             text = "Que se active solo al prender el celular"
@@ -136,5 +138,22 @@ class MainActivity : Activity() {
         status.text = if (on) "Bloqueo encendido. Tocá el círculo para apagarlo."
                       else "Bloqueo apagado. Tocá el círculo para encenderlo."
         status.setTextColor(if (on) Color.parseColor("#8FE3B8") else coral)
+        val strict = try {
+            Settings.Global.getString(contentResolver, "private_dns_mode") == "hostname"
+        } catch (_: Exception) { false }
+        warn.visibility = if (strict) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    private lateinit var warn: Button
+
+    private fun buildWarn(): Button = Button(this).apply {
+        text = "⚠ Tenés un \"DNS privado\" puesto a mano y choca con esta app " +
+            "(te deja sin internet). Tocá acá, entrá a DNS privado y elegí \"Desactivado\" o \"Automático\"."
+        isAllCaps = false
+        textSize = 16f
+        setTextColor(blue)
+        background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(sun) }
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        setOnClickListener { startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
     }
 }
