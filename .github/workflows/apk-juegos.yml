@@ -29,7 +29,10 @@ jobs:
           gradle-version: '8.9'
 
       - name: Compilar APK
-        run: gradle assembleRelease --no-daemon
+        run: |
+          VC=$((100 + ${{ github.run_number }}))
+          echo "$VC" > version.txt
+          gradle assembleRelease --no-daemon -Pvc=$VC
 
       - name: Renombrar
         run: cp app/build/outputs/apk/release/app-release.apk JuegosSinPublicidad.apk
@@ -44,7 +47,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete apk-juegos --yes --cleanup-tag || true
-          gh release create apk-juegos JuegosSinPublicidad.apk \
+          gh release create apk-juegos JuegosSinPublicidad.apk version.txt \
             --title "Juegos sin publicidad" \
             --notes "Descargá JuegosSinPublicidad.apk desde el celular e instalalo." \
             --target "${{ github.sha }}"

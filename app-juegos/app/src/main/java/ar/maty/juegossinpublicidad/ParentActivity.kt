@@ -194,8 +194,9 @@ class ParentActivity : Activity() {
 
         // ----- herramientas -----
         col.addView(title("Herramientas"))
+        addFull(btn("📤  Compartir la app con otros padres", filled = true) { Updater.share(this) })
         addFull(btn("Ver a qué se conectaron los juegos") { showLog() })
-        addFull(btn("🧹 Limpiar caché de todos los juegos") { cleanClicked() })
+        // Limpieza de caché en stand-by: cleanClicked() sigue en el código, sin botón por ahora.
         addFull(btn("Actualizar la lista de anuncios ahora") {
             startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_UPDATE))
             Toast.makeText(this, "Actualizando… tarda unos segundos", Toast.LENGTH_LONG).show()

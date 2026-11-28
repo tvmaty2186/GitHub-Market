@@ -39,6 +39,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.check(this)
         // si la protección debería estar encendida y no lo está, la prende sola
         if (Config.wantOn(this) && !BlockerVpnService.running && Config.games(this).isNotEmpty()
             && VpnService.prepare(this) == null) {
