@@ -204,7 +204,7 @@ class ParentActivity : Activity() {
         addFull(btn(if (Config.usageGranted(this)) "✓ La llavecita se apaga sola al dejar de jugar"
                     else "Que la llavecita se apague sola al dejar de jugar") {
             if (Config.usageGranted(this)) Toast.makeText(this, "Ya está activado", Toast.LENGTH_SHORT).show()
-            else Config.openUsageSettings(this)
+            else Config.explainUsage(this)
         })
     }
 

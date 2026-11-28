@@ -63,12 +63,7 @@ class MainActivity : Activity() {
     private fun askUsageOnce() {
         if (Config.usageGranted(this) || Config.askedUsage(this)) return
         Config.setAskedUsage(this)
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Que la llavecita se apague sola")
-            .setMessage("Para que la protección (la llavecita 🔑 de arriba) se apague sola cuando dejás de jugar, " +
-                "en la pantalla que se abre activá \"Juegos sin publicidad\".")
-            .setPositiveButton("Activar") { _, _ -> Config.openUsageSettings(this) }
-            .setNegativeButton("Ahora no", null).show()
+        Config.explainUsage(this)
     }
 
     private fun render() {
