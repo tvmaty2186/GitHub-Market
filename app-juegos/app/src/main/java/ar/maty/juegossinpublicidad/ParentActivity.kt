@@ -247,7 +247,11 @@ class ParentActivity : Activity() {
         col.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
     }
 
-    private fun launchableApps(): List<App> {
+    private var appsCache: List<App>? = null
+
+    private fun launchableApps(): List<App> = appsCache ?: loadApps().also { appsCache = it }
+
+    private fun loadApps(): List<App> {
         val pm = packageManager
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return pm.queryIntentActivities(main, 0)

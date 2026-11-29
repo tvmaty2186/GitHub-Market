@@ -415,8 +415,16 @@ class PlayerService : Service() {
             .build())
     }
 
+    // Junta varios cambios seguidos (título, imagen, play) en una sola actualización: Android limita a ~5 por segundo.
+    private val notifHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var notifPending = false
     fun publishNotification() {
-        if (running) getSystemService(NotificationManager::class.java).notify(ID, buildNotification())
+        if (!running || notifPending) return
+        notifPending = true
+        notifHandler.postDelayed({
+            notifPending = false
+            if (running) getSystemService(NotificationManager::class.java).notify(ID, buildNotification())
+        }, 400)
     }
 
     private fun buildNotification(): Notification {
