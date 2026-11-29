@@ -80,7 +80,7 @@ object Updater {
         Thread {
             val f = File(a.cacheDir, "actualizacion.apk")
             val ok = try {
-                val c = open(APK_URL)
+                val c = open(APK_URL + "?t=" + System.currentTimeMillis())   // evita bajar una copia vieja guardada
                 c.inputStream.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
                 c.disconnect()
                 f.length() > 100_000
@@ -89,6 +89,17 @@ object Updater {
                 dlg.dismiss()
                 if (!ok) {
                     AlertDialog.Builder(a).setMessage("No se pudo descargar. Revisá la conexión y probá de nuevo.")
+                        .setPositiveButton("OK", null).show()
+                    return@runOnUiThread
+                }
+                // Si GitHub todavía entrega la versión anterior (recién publicada), no instalar lo mismo otra vez.
+                @Suppress("DEPRECATION")
+                val got = a.packageManager.getPackageArchiveInfo(f.path, 0)?.let {
+                    if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong()
+                } ?: 0L
+                if (got in 1..myVersion(a)) {
+                    AppLog.i("Actualización: el archivo bajado es la misma versión ($got)")
+                    AlertDialog.Builder(a).setMessage("La versión nueva se está terminando de publicar. Probá de nuevo en unos minutos.")
                         .setPositiveButton("OK", null).show()
                     return@runOnUiThread
                 }
