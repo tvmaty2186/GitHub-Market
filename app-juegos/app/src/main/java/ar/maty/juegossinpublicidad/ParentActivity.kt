@@ -195,6 +195,7 @@ class ParentActivity : Activity() {
         col.addView(title("Herramientas"))
         addFull(btn("📤  Compartir", filled = true) { Updater.share(this) })
         addFull(btn("🔄  Buscar actualizaciones") { Updater.check(this, manual = true) })
+        addFull(btn("🐞  Reporte de errores") { AppLog.show(this) })
         addFull(btn("Ver a qué se conectaron los juegos") { showLog() })
         // Limpieza de caché en stand-by: cleanClicked() sigue en el código, sin botón por ahora.
         addFull(btn("Actualizar la lista de anuncios ahora") {

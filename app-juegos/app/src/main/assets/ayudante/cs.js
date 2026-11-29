@@ -38,8 +38,19 @@
       style.remove();
     }
   }
+  let pipOn = false;
+  function checkSize() {
+    const small = window.innerHeight > 0 && window.innerHeight < 300 && window.innerWidth < 700;
+    if (small !== pipOn) {
+      pipOn = small;
+      console.log("[Ayudante] ventanita por tamaño: " + small + " (" + window.innerWidth + "x" + window.innerHeight + ")");
+      pip(small);
+    }
+  }
+  window.addEventListener("resize", checkSize);
   try {
     const port = browser.runtime.connectNative("app");
-    port.onMessage.addListener((m) => { if (m && m.pip !== undefined) pip(m.pip); });
-  } catch (e) {}
+    console.log("[Ayudante] conectado a la app");
+    port.onMessage.addListener((m) => { console.log("[Ayudante] mensaje " + JSON.stringify(m)); if (m && m.pip !== undefined) { pipOn = m.pip; pip(m.pip); } });
+  } catch (e) { console.log("[Ayudante] sin conexión a la app: " + e); }
 })();

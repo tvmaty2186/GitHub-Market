@@ -74,14 +74,17 @@ object Gecko {
             ): GeckoResult<WebExtension.PermissionPromptResponse> =
                 GeckoResult.fromValue(WebExtension.PermissionPromptResponse(true, false, false))
         }
-        ctl.ensureBuiltIn(HELPER_URI, HELPER_ID).accept({ ext -> helper = ext; done() }, { done() })
+        ctl.ensureBuiltIn(HELPER_URI, HELPER_ID).accept({ ext -> helper = ext; AppLog.i("Ayudante listo: ${ext?.metaData?.version}"); done() },
+            { e -> AppLog.e("Ayudante no cargó", e); done() })
 
         val prefs = c.getSharedPreferences("cfg", Context.MODE_PRIVATE)
         ctl.list().accept({ list ->
             val ub = list?.firstOrNull { it.id == UBLOCK_ID }
             if (ub == null) {
-                ctl.install(UBLOCK_URL).accept({ done() }, { done() })
+                AppLog.i("Instalando uBlock…")
+                ctl.install(UBLOCK_URL).accept({ AppLog.i("uBlock instalado"); done() }, { e -> AppLog.e("uBlock no se instaló", e); done() })
             } else {
+                AppLog.i("uBlock ya instalado: ${ub.metaData.version}")
                 done()
                 val week = 7L * 24 * 3600 * 1000
                 if (System.currentTimeMillis() - prefs.getLong("ubUpd", 0) > week) {
@@ -89,7 +92,7 @@ object Gecko {
                     ctl.update(ub)
                 }
             }
-        }, { done() })
+        }, { e -> AppLog.e("No se pudo listar extensiones", e); done() })
     }
 }
 
@@ -123,15 +126,15 @@ class YouTubeActivity : Activity() {
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) { this@YouTubeActivity.canGoBack = canGoBack }
         }
         s.contentDelegate = object : GeckoSession.ContentDelegate {
-            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { setFull(fullScreen) }
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { AppLog.i("Pantalla completa: $fullScreen"); setFull(fullScreen) }
         }
         s.mediaSessionDelegate = object : MediaSession.Delegate {
             override fun onActivated(session: GeckoSession, mediaSession: MediaSession) { Gecko.media = mediaSession }
             override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
-                Gecko.media = mediaSession; Gecko.playing = true; PlayerService.show(this@YouTubeActivity)
+                Gecko.media = mediaSession; Gecko.playing = true; AppLog.i("Video: reproduciendo"); PlayerService.show(this@YouTubeActivity)
             }
             override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
-                Gecko.playing = false; PlayerService.refresh(this@YouTubeActivity)
+                Gecko.playing = false; AppLog.i("Video: pausa"); PlayerService.refresh(this@YouTubeActivity)
             }
             override fun onStop(session: GeckoSession, mediaSession: MediaSession) {
                 Gecko.playing = false; PlayerService.refresh(this@YouTubeActivity)
@@ -143,7 +146,7 @@ class YouTubeActivity : Activity() {
                 loading.visibility = View.GONE
                 Gecko.helper?.let { h ->
                     s.webExtensionController.setMessageDelegate(h, object : WebExtension.MessageDelegate {
-                        override fun onConnect(port: WebExtension.Port) { Gecko.port = port }
+                        override fun onConnect(port: WebExtension.Port) { Gecko.port = port; AppLog.i("Ayudante conectado a la página") }
                     }, "app")
                 }
                 if (firstTime) s.loadUri("https://m.youtube.com")
@@ -178,15 +181,18 @@ class YouTubeActivity : Activity() {
     // ventanita flotante al salir con un video andando
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        AppLog.i("Salida de la app. Reproduciendo=${Gecko.playing}, puerto=${Gecko.port != null}, vista=${gecko.width}x${gecko.height}")
         if (Gecko.playing && Build.VERSION.SDK_INT >= 26) {
             try {
                 enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
-            } catch (_: Exception) {}
+            } catch (e: Exception) { AppLog.e("No se pudo abrir la ventanita", e) }
         }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        AppLog.i("Ventanita: $isInPictureInPictureMode, vista=${gecko.width}x${gecko.height}, puerto=${Gecko.port != null}")
+        gecko.postDelayed({ AppLog.i("Ventanita +1s: vista=${gecko.width}x${gecko.height}, reproduciendo=${Gecko.playing}") }, 1000)
         val s = Gecko.session
         // que el motor siga activo, con foco y redibuje al tamaño de la ventanita
         s?.setActive(true)
