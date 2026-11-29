@@ -4,12 +4,13 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
-import android.media.MediaDescription
-import android.media.browse.MediaBrowser.MediaItem
+import android.support.v4.media.MediaBrowserCompat.MediaItem
+import android.support.v4.media.MediaDescriptionCompat as MediaDescription
+import android.support.v4.media.session.MediaSessionCompat
+import androidx.media.MediaBrowserServiceCompat
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
-import android.service.media.MediaBrowserService
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -77,7 +78,7 @@ object AutoCatalog {
     }
 }
 
-class AutoService : MediaBrowserService() {
+class AutoService : MediaBrowserServiceCompat() {
     private val allowed = setOf(
         "com.google.android.projection.gearhead", "com.google.android.carassistant",
         "com.google.android.googlequicksearchbox", "com.android.systemui", "com.google.android.autosimulator",
@@ -85,7 +86,7 @@ class AutoService : MediaBrowserService() {
 
     override fun onCreate() {
         super.onCreate()
-        sessionToken = MediaHub.session(this).sessionToken
+        sessionToken = MediaSessionCompat.Token.fromToken(MediaHub.session(this).sessionToken)
         MediaHub.publish(this)
     }
 
