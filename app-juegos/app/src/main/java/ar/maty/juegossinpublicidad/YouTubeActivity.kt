@@ -44,6 +44,12 @@ object Gecko {
     var media: MediaSession? = null
     @Volatile var playing = false
     var port: WebExtension.Port? = null
+    var title: String? = null
+    var artist: String? = null
+    var art: android.graphics.Bitmap? = null
+    var durationMs = 0L
+    var positionMs = 0L
+    var rate = 1f
 
     private var ready = false
     private val waiting = ArrayList<() -> Unit>()
@@ -136,6 +142,17 @@ class YouTubeActivity : Activity() {
             override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
                 Gecko.playing = false; AppLog.i("Video: pausa"); PlayerService.refresh(this@YouTubeActivity)
             }
+            override fun onMetadata(session: GeckoSession, mediaSession: MediaSession, meta: MediaSession.Metadata) {
+                Gecko.title = meta.title; Gecko.artist = meta.artist
+                PlayerService.update()
+                meta.artwork?.getBitmap(512)?.accept({ bmp -> Gecko.art = bmp; PlayerService.update() }, { })
+            }
+            override fun onPositionState(session: GeckoSession, mediaSession: MediaSession, state: MediaSession.PositionState) {
+                Gecko.durationMs = (state.duration * 1000).toLong()
+                Gecko.positionMs = (state.position * 1000).toLong()
+                Gecko.rate = state.playbackRate.toFloat()
+                PlayerService.update(full = false)
+            }
             override fun onStop(session: GeckoSession, mediaSession: MediaSession) {
                 Gecko.playing = false; PlayerService.refresh(this@YouTubeActivity)
             }
@@ -217,46 +234,117 @@ class YouTubeActivity : Activity() {
     }
 }
 
-/** Aviso con Pausar/Reproducir para que siga sonando con la pantalla bloqueada. */
+/** Notificación de reproductor (carátula, título, barra de tiempo, anterior/play/siguiente),
+ *  igual a la de las apps de música. Mantiene sonando el video con la pantalla bloqueada. */
 class PlayerService : Service() {
     companion object {
         private const val CH = "player"
         private const val ID = 55
+        @Volatile var running = false
+        private var instance: PlayerService? = null
         fun show(c: Context) {
+            if (instance != null) { update(); return }
             try { c.startForegroundService(Intent(c, PlayerService::class.java)) } catch (_: Exception) {}
         }
-        fun refresh(c: Context) { if (running) show(c) }
+        fun refresh(c: Context) { update() }
+        fun update(full: Boolean = true) { instance?.let { it.publishState(); if (full) it.publishNotification() } }
         fun stop(c: Context) { c.stopService(Intent(c, PlayerService::class.java)) }
-        @Volatile var running = false
     }
 
+    private lateinit var ms: android.media.session.MediaSession
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ms = android.media.session.MediaSession(this, "JuegosSinPublicidad").apply {
+            setCallback(object : android.media.session.MediaSession.Callback() {
+                override fun onPlay() { Gecko.media?.play() }
+                override fun onPause() { Gecko.media?.pause() }
+                override fun onSkipToNext() { Gecko.media?.nextTrack() }
+                override fun onSkipToPrevious() { Gecko.media?.previousTrack() }
+                override fun onSeekTo(pos: Long) { Gecko.media?.seekTo(pos / 1000.0, false) }
+                override fun onStop() { close() }
+            })
+            setSessionActivity(PendingIntent.getActivity(this@PlayerService, 3,
+                Intent(this@PlayerService, YouTubeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE))
+            isActive = true
+        }
+        instance = this
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             "toggle" -> Gecko.media?.let { if (Gecko.playing) it.pause() else it.play() }
-            "close" -> { Gecko.media?.pause(); running = false; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }
+            "next" -> Gecko.media?.nextTrack()
+            "prev" -> Gecko.media?.previousTrack()
+            "close" -> { close(); return START_NOT_STICKY }
         }
         running = true
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, "Reproducción", NotificationManager.IMPORTANCE_LOW))
-        fun pi(action: String, code: Int) = PendingIntent.getService(this, code,
-            Intent(this, PlayerService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
-        val open = PendingIntent.getActivity(this, 3, Intent(this, YouTubeActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, CH)
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("YouTube sin anuncios")
-            .setContentText(if (Gecko.playing) "Reproduciendo" else "En pausa")
-            .setContentIntent(open)
-            .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, if (Gecko.playing) "⏸ Pausar" else "▶ Reproducir", pi("toggle", 1)).build())
-            .addAction(Notification.Action.Builder(null, "✕ Cerrar", pi("close", 2)).build())
-            .build()
+        publishState()
+        val n = buildNotification()
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(ID, n)
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() { running = false; super.onDestroy() }
+    private fun close() {
+        Gecko.media?.pause()
+        running = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    fun publishState() {
+        val meta = android.media.MediaMetadata.Builder()
+            .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, Gecko.title ?: "YouTube sin anuncios")
+            .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, Gecko.artist ?: "")
+            .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, Gecko.durationMs)
+        Gecko.art?.let { meta.putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
+        ms.setMetadata(meta.build())
+        val st = android.media.session.PlaybackState
+        ms.setPlaybackState(st.Builder()
+            .setActions(st.ACTION_PLAY or st.ACTION_PAUSE or st.ACTION_PLAY_PAUSE or st.ACTION_SKIP_TO_NEXT or
+                st.ACTION_SKIP_TO_PREVIOUS or st.ACTION_SEEK_TO or st.ACTION_STOP)
+            .setState(if (Gecko.playing) st.STATE_PLAYING else st.STATE_PAUSED, Gecko.positionMs,
+                if (Gecko.playing) Gecko.rate else 0f)
+            .build())
+    }
+
+    fun publishNotification() {
+        if (running) getSystemService(NotificationManager::class.java).notify(ID, buildNotification())
+    }
+
+    private fun buildNotification(): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH, "Reproducción", NotificationManager.IMPORTANCE_LOW))
+        fun pi(action: String, code: Int) = PendingIntent.getService(this, code,
+            Intent(this, PlayerService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+        fun act(icon: Int, label: String, action: String, code: Int) =
+            Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, icon), label, pi(action, code)).build()
+        return Notification.Builder(this, CH)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(Gecko.title ?: "YouTube sin anuncios")
+            .setContentText(Gecko.artist ?: "")
+            .setLargeIcon(Gecko.art)
+            .setContentIntent(ms.controller.sessionActivity)
+            .setDeleteIntent(pi("close", 4))
+            .setOngoing(Gecko.playing)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(act(android.R.drawable.ic_media_previous, "Anterior", "prev", 5))
+            .addAction(if (Gecko.playing) act(android.R.drawable.ic_media_pause, "Pausar", "toggle", 1)
+                       else act(android.R.drawable.ic_media_play, "Reproducir", "toggle", 1))
+            .addAction(act(android.R.drawable.ic_media_next, "Siguiente", "next", 6))
+            .addAction(act(android.R.drawable.ic_menu_close_clear_cancel, "Cerrar", "close", 2))
+            .setStyle(Notification.MediaStyle().setMediaSession(ms.sessionToken).setShowActionsInCompactView(0, 1, 2))
+            .build()
+    }
+
+    override fun onDestroy() {
+        running = false
+        instance = null
+        try { ms.isActive = false; ms.release() } catch (_: Exception) {}
+        super.onDestroy()
+    }
 }
