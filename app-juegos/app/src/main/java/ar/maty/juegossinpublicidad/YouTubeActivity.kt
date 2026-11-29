@@ -191,7 +191,8 @@ class YouTubeActivity : Activity() {
         val s = Gecko.session
         when {
             fullScreen -> s?.exitFullScreen()
-            canGoBack -> s?.goBack()
+            // con un video sonando, Atrás NO navega (eso cortaba el video): vuelve a la galería
+            canGoBack && !Gecko.playing -> s?.goBack()
             // volver a la galería SIN cortar el video: sigue sonando de fondo mientras se elige un juego
             else -> {
                 AppLog.i("Volver a la galería (video sigue: ${Gecko.playing})")
