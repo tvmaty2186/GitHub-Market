@@ -73,6 +73,27 @@ object Music {
     }
     fun unblock(c: Context, id: String) = writeList(c, "bloq", blocked(c).filter { it.id != id })
 
+    // ---------- videos (YouTube): solo se pueden bloquear; nada de Me gusta ni listas ----------
+
+    /** true si lo que suena es de YouTube Music; false si es un video de YouTube. */
+    fun isMusic() = Gecko.currentUrl?.contains("music.youtube") == true
+
+    fun blockedVideos(c: Context) = readList(c, "bloqv")
+    fun isBlockedVideo(c: Context, id: String?) = id != null && blockedVideos(c).any { it.id == id }
+    fun unblockVideo(c: Context, id: String) = writeList(c, "bloqv", blockedVideos(c).filter { it.id != id })
+    fun blockVideo(c: Context, t: Track) {
+        val l = blockedVideos(c)
+        if (l.none { it.id == t.id }) { l.add(0, t); writeList(c, "bloqv", l) }
+        AppLog.i("Video bloqueado: ${t.title}")
+    }
+    /** Bloquea el video que se está viendo y pasa al siguiente. */
+    fun blockCurrentVideo(c: Context): Boolean {
+        val t = current() ?: return false
+        blockVideo(c, t)
+        Gecko.media?.nextTrack()
+        return true
+    }
+
     /** Marca el tema actual como "no me gusta" y pasa al siguiente. */
     fun dislikeCurrent(c: Context): Boolean {
         val t = current() ?: return false

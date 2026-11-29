@@ -121,7 +121,7 @@ object Engine {
         Gecko.currentId = id
         AppLog.i("Sonando: $id")
         PlayerService.update(); MediaHub.publish(c)
-        if (Music.isBlocked(c, id)) {
+        if (if (Music.isMusic()) Music.isBlocked(c, id) else Music.isBlockedVideo(c, id)) {
             AppLog.i("Tema bloqueado, se saltea: $id")
             main.postDelayed({ Gecko.media?.nextTrack() }, 1500)
         }
@@ -207,6 +207,7 @@ object MediaHub {
                 when (action) {
                     "stop" -> PlayerService.stopPlayback(c)
                     "dislike" -> Music.dislikeCurrent(c)
+                    "block" -> Music.blockCurrentVideo(c)
                     "like" -> Music.current()?.let { Music.toggleFavorite(c, it) }
                     "mix" -> Gecko.currentId?.let { Engine.load(c, Music.mixUrl(it)) }
                     "shuffle" -> Engine.lastTracks?.let { Engine.load(c, Music.allUrl(c, it, true)) }
@@ -231,18 +232,24 @@ object MediaHub {
         Gecko.art?.let { meta.putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
         s.setMetadata(meta.build())
         val like = liked(c)
-        s.setPlaybackState(St.Builder()
+        val b = St.Builder()
             .setActions(St.ACTION_PLAY or St.ACTION_PAUSE or St.ACTION_PLAY_PAUSE or St.ACTION_SKIP_TO_NEXT or
                 St.ACTION_SKIP_TO_PREVIOUS or St.ACTION_SEEK_TO or St.ACTION_STOP or St.ACTION_PLAY_FROM_MEDIA_ID)
             .setState(if (Gecko.playing) St.STATE_PLAYING else St.STATE_PAUSED, Gecko.positionMs,
                 if (Gecko.playing) Gecko.rate else 0f)
+        // Música: Me gusta, listas, mix... Videos de YouTube: solo detener y bloquear.
+        if (Music.isMusic()) {
             // las dos primeras van en la notificación del celular; el auto muestra todas
-            .addCustomAction(St.CustomAction.Builder("like", if (like) "Quitar de Me gusta" else "Me gusta",
+            b.addCustomAction(St.CustomAction.Builder("like", if (like) "Quitar de Me gusta" else "Me gusta",
                 if (like) R.drawable.ic_like else R.drawable.ic_like_outline).build())
-            .addCustomAction(St.CustomAction.Builder("stop", "Detener", R.drawable.ic_stop).build())
-            .addCustomAction(St.CustomAction.Builder("shuffle", "Aleatorio", R.drawable.ic_shuffle).build())
-            .addCustomAction(St.CustomAction.Builder("mix", "Radio de temas parecidos", R.drawable.ic_mix).build())
-            .addCustomAction(St.CustomAction.Builder("dislike", "No me gusta", R.drawable.ic_dislike).build())
-            .build())
+             .addCustomAction(St.CustomAction.Builder("stop", "Detener", R.drawable.ic_stop).build())
+             .addCustomAction(St.CustomAction.Builder("shuffle", "Aleatorio", R.drawable.ic_shuffle).build())
+             .addCustomAction(St.CustomAction.Builder("mix", "Radio de temas parecidos", R.drawable.ic_mix).build())
+             .addCustomAction(St.CustomAction.Builder("dislike", "No me gusta", R.drawable.ic_dislike).build())
+        } else {
+            b.addCustomAction(St.CustomAction.Builder("stop", "Detener", R.drawable.ic_stop).build())
+             .addCustomAction(St.CustomAction.Builder("block", "Bloquear video", R.drawable.ic_block).build())
+        }
+        s.setPlaybackState(b.build())
     }
 }

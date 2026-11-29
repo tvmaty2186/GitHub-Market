@@ -231,10 +231,22 @@ class ParentActivity : Activity() {
                 col.postDelayed({ render() }, 6000)
             },
             "Ver a qué se conectaron los juegos" to { showLog() },
+            "Videos bloqueados" to { blockedVideos() },
             "Reporte de errores" to { AppLog.show(this) },
         )
         AlertDialog.Builder(this).setTitle("Más opciones")
             .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
+    }
+
+    /** Videos de YouTube bloqueados: tocar uno lo desbloquea. */
+    private fun blockedVideos() {
+        val l = Music.blockedVideos(this)
+        if (l.isEmpty()) { AlertDialog.Builder(this).setMessage("No hay videos bloqueados.").setPositiveButton("OK", null).show(); return }
+        AlertDialog.Builder(this).setTitle("Tocá uno para desbloquearlo")
+            .setItems(l.map { it.title.ifBlank { it.id } }.toTypedArray()) { _, w ->
+                Music.unblockVideo(this, l[w].id)
+                android.widget.Toast.makeText(this, "Desbloqueado", android.widget.Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Cerrar", null).show()
     }
 
     private fun footer() = note("Versión " + Updater.versionName(this) +

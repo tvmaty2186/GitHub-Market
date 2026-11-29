@@ -192,7 +192,7 @@ class TvActivity : Activity() {
     }
 
     /** Portada con título: OK reproduce, mantener OK abre opciones. */
-    private fun card(t: Track, wDp: Int = 300, onClick: () -> Unit) = LinearLayout(this).apply {
+    private fun card(t: Track, wDp: Int = 300, video: Boolean = false, onClick: () -> Unit) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         isFocusable = true; isClickable = true
         background = round(CARD, 14)
@@ -215,7 +215,15 @@ class TvActivity : Activity() {
         }) else addView(View(context), LinearLayout.LayoutParams(1, dp(10)))
         grow(this)
         setOnClickListener { onClick() }
-        setOnLongClickListener { Music.menu(this@TvActivity, t) { refresh() }; true }
+        setOnLongClickListener {
+            if (video) android.app.AlertDialog.Builder(this@TvActivity).setTitle(t.title)
+                .setItems(arrayOf("Bloquear este video")) { _, _ ->
+                    Music.blockVideo(this@TvActivity, t)
+                    Toast.makeText(this@TvActivity, "Video bloqueado", Toast.LENGTH_SHORT).show(); refresh()
+                }.show()
+            else Music.menu(this@TvActivity, t) { refresh() }
+            true
+        }
     }
 
     /** Fila horizontal con título. */
@@ -229,8 +237,8 @@ class TvActivity : Activity() {
         return line
     }
 
-    private fun addCards(line: LinearLayout, l: List<Track>, onClick: (Track) -> Unit) {
-        l.forEach { t -> line.addView(card(t) { onClick(t) }, LinearLayout.LayoutParams(dp(300), -2).apply { rightMargin = dp(20) }) }
+    private fun addCards(line: LinearLayout, l: List<Track>, video: Boolean = false, onClick: (Track) -> Unit) {
+        l.filter { !video || !Music.isBlockedVideo(this, it.id) }.forEach { t -> line.addView(card(t, video = video) { onClick(t) }, LinearLayout.LayoutParams(dp(300), -2).apply { rightMargin = dp(20) }) }
     }
 
     // ---------- secciones ----------
@@ -242,7 +250,7 @@ class TvActivity : Activity() {
                 startActivity(Intent(this, TvPlayerActivity::class.java))
             }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
         }
-        Music.history(this, "hv").takeIf { it.isNotEmpty() }?.let { addCards(row("Seguir mirando"), it) { t -> playVideo(this, t) } }
+        Music.history(this, "hv").takeIf { it.isNotEmpty() }?.let { addCards(row("Seguir mirando"), it, video = true) { t -> playVideo(this, t) } }
         Music.history(this, "hm").takeIf { it.isNotEmpty() }?.let { addCards(row("Escuchado hace poco"), it) { t -> playMusic(this, t) } }
         Music.favorites(this).takeIf { it.isNotEmpty() }?.let { favs -> addCards(row("Me gusta"), favs) { t -> playMusic(this, t, favs) } }
         topics().forEach { (q, videos) ->
@@ -250,7 +258,7 @@ class TvActivity : Activity() {
             fun fill(l: List<Track>) {
                 line.removeAllViews()
                 if (l.isEmpty()) line.addView(note("No se encontró nada. Revisá la conexión."))
-                addCards(line, l) { t -> if (videos) playVideo(this, t) else playMusic(this, t) }
+                addCards(line, l, videos) { t -> if (videos) playVideo(this, t) else playMusic(this, t) }
                 line.addView(pill("Quitar de Inicio") { removeTopic(q, videos); refresh() }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_VERTICAL })
             }
             val key = "$videos|$q"
@@ -327,10 +335,10 @@ class TvActivity : Activity() {
                 Toast.makeText(this, "Listo: \"$q\" aparece en Inicio", Toast.LENGTH_SHORT).show()
             }.let { p -> LinearLayout(this).apply { addView(p) } })
             // de a 4 por fila, para recorrer con las flechas
-            l.chunked(4).forEach { part ->
+            l.filter { !videos || !Music.isBlockedVideo(this, it.id) }.chunked(4).forEach { part ->
                 val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(14), dp(8), dp(6)) }
                 part.forEach { t ->
-                    line.addView(card(t) { if (videos) playVideo(this, t) else playMusic(this, t) },
+                    line.addView(card(t, video = videos) { if (videos) playVideo(this, t) else playMusic(this, t) },
                         LinearLayout.LayoutParams(dp(300), -2).apply { rightMargin = dp(20) })
                 }
                 box.addView(line)

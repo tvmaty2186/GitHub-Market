@@ -377,6 +377,7 @@ class PlayerService : Service() {
             "close" -> { close(); return START_NOT_STICKY }
             "dislike" -> Music.dislikeCurrent(this)
             "like" -> toggleLike()
+            "block" -> Music.blockCurrentVideo(this)
         }
         running = true
         publishState()
@@ -436,7 +437,8 @@ class PlayerService : Service() {
             .addAction(if (Gecko.playing) act(android.R.drawable.ic_media_pause, "Pausar", "toggle", 1)
                        else act(android.R.drawable.ic_media_play, "Reproducir", "toggle", 1))
             .addAction(act(android.R.drawable.ic_media_next, "Siguiente", "next", 6))
-            .addAction(act(if (liked()) R.drawable.ic_like else R.drawable.ic_like_outline, "Me gusta", "like", 7))
+            .addAction(if (Music.isMusic()) act(if (liked()) R.drawable.ic_like else R.drawable.ic_like_outline, "Me gusta", "like", 7)
+                       else act(R.drawable.ic_block, "Bloquear video", "block", 8))
             .addAction(act(R.drawable.ic_stop, "Detener", "close", 2))
             .setStyle(Notification.MediaStyle().setMediaSession(ms.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
