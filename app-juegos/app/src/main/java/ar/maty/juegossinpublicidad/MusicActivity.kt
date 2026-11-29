@@ -94,11 +94,33 @@ class MusicActivity : Activity() {
 
         // ----- pestañas -----
         val favs = Music.favorites(this); val lists = Music.listNames(this); val bl = Music.blocked(this)
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Me gusta · ${favs.size}", "Listas · ${lists.size}", "Bloqueados · ${bl.size}").forEachIndexed { i, t ->
-            tabs.addView(pill(t, i == tab) { tab = i; render() }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        // botones de pestaña: mismo ancho, centrados, con ícono; el elegido en rojo
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = round(Color.parseColor("#1A1A1A"), 18); setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        add(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }, 16)
+        data class T(val label: String, val n: Int, val icon: Int)
+        listOf(T("Me gusta", favs.size, R.drawable.ic_like), T("Listas", lists.size, R.drawable.ic_library),
+               T("Bloqueados", bl.size, R.drawable.ic_dislike)).forEachIndexed { i, t ->
+            val sel = i == tab
+            val b = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                background = round(if (sel) RED else Color.TRANSPARENT, 14)
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+                isClickable = true
+                foreground = android.util.TypedValue().let { v ->
+                    theme.resolveAttribute(android.R.attr.selectableItemBackground, v, true); getDrawable(v.resourceId)
+                }
+                setOnClickListener { tab = i; render() }
+                addView(ImageView(this@MusicActivity).apply {
+                    setImageResource(t.icon); setColorFilter(if (sel) Color.WHITE else GRAY)
+                }, LinearLayout.LayoutParams(dp(22), dp(22)))
+                addView(tv(t.label, 14f, if (sel) Color.WHITE else GRAY, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
+                addView(tv("${t.n}", 12f, if (sel) Color.parseColor("#FFD6DC") else Color.parseColor("#777777")).apply { gravity = Gravity.CENTER })
+            }
+            tabs.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
+        }
+        add(tabs, 18)
 
         when (tab) {
             0 -> {
