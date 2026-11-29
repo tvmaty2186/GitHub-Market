@@ -290,14 +290,17 @@ class MainActivity : Activity() {
             background = round(Color.parseColor("#40FFFFFF"), 24); setPadding(dp(11), dp(11), dp(11), dp(11))
             setOnClickListener { onClick(); ticker.postDelayed({ updateMiniPlayer() }, 400) }
         }.also { extra.addView(it, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(10); marginEnd = dp(10) }) }
+        fun cur(): Track? = Music.current().also {
+            if (it == null) Toast.makeText(this, "Todavía no reconocí el tema. Esperá unos segundos y probá de nuevo.", Toast.LENGTH_SHORT).show()
+        }
         favChip = iconBtn(R.drawable.ic_like) {
-            Music.current()?.let { val on = Music.toggleFavorite(this, it); Toast.makeText(this, if (on) "Agregado a Me gusta" else "Quitado de Me gusta", Toast.LENGTH_SHORT).show() }
+            cur()?.let { val on = Music.toggleFavorite(this, it); Toast.makeText(this, if (on) "Agregado a Me gusta" else "Quitado de Me gusta", Toast.LENGTH_SHORT).show() }
         }
         iconBtn(R.drawable.ic_dislike) {
-            if (Music.dislikeCurrent(this)) Toast.makeText(this, "Bloqueado. No va a volver a sonar.", Toast.LENGTH_SHORT).show()
+            if (cur() != null && Music.dislikeCurrent(this)) Toast.makeText(this, "Bloqueado. No va a volver a sonar.", Toast.LENGTH_SHORT).show()
         }
-        iconBtn(R.drawable.ic_playlist_add) { Music.current()?.let { Music.pickList(this, it) { render() } } }
-        iconBtn(R.drawable.ic_more) { Music.current()?.let { t -> Music.menu(this, t, listOf<Pair<String, () -> Unit>>("Ir a Mi música" to { startActivity(Intent(this, MusicActivity::class.java)) })) { render() } } }
+        iconBtn(R.drawable.ic_playlist_add) { cur()?.let { Music.pickList(this, it) { render() } } }
+        iconBtn(R.drawable.ic_more) { cur()?.let { t -> Music.menu(this, t, listOf<Pair<String, () -> Unit>>("Ir a Mi música" to { startActivity(Intent(this, MusicActivity::class.java)) })) { render() } } }
         box.addView(extra, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(6) })
 
         card.addView(box, android.widget.FrameLayout.LayoutParams(-1, -2))

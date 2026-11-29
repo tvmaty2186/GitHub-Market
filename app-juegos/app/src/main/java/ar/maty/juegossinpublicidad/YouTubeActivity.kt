@@ -193,13 +193,7 @@ class YouTubeActivity : Activity() {
             override fun onLocationChange(session: GeckoSession, url: String?,
                 perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, hasUserGesture: Boolean) {
                 Gecko.currentUrl = url
-                val id = Music.idFromUrl(url) ?: return
-                if (id == Gecko.currentId) return
-                Gecko.currentId = id
-                if (Music.isBlocked(this@YouTubeActivity, id)) {
-                    AppLog.i("Tema bloqueado, se saltea: $id")
-                    gecko.postDelayed({ Gecko.media?.nextTrack() }, 1500)
-                }
+                Music.idFromUrl(url)?.let { onTrack(it) }
             }
         }
         s.contentDelegate = object : GeckoSession.ContentDelegate {
@@ -237,7 +231,15 @@ class YouTubeActivity : Activity() {
                 loading.visibility = View.GONE
                 Gecko.helper?.let { h ->
                     s.webExtensionController.setMessageDelegate(h, object : WebExtension.MessageDelegate {
-                        override fun onConnect(port: WebExtension.Port) { Gecko.port = port; AppLog.i("Ayudante conectado a la página") }
+                        override fun onConnect(port: WebExtension.Port) {
+                            Gecko.port = port; AppLog.i("Ayudante conectado a la página")
+                            port.setDelegate(object : WebExtension.PortDelegate {
+                                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                                    val id = (message as? JSONObject)?.optString("id")
+                                    if (!id.isNullOrEmpty()) runOnUiThread { onTrack(id) }
+                                }
+                            })
+                        }
                     }, "app")
                 }
                 val url = intent?.getStringExtra("url")
@@ -286,6 +288,18 @@ class YouTubeActivity : Activity() {
         } else if (Gecko.playing && !getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("pipTip", false)) {
             getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("pipTip", true).apply()
             android.widget.Toast.makeText(this, "Sigue sonando de fondo. Para verlo en ventanita, poné el video en pantalla completa antes de salir.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Llega el id del tema que suena: lo guarda y, si está bloqueado, pasa al siguiente. */
+    private fun onTrack(id: String) {
+        if (id == Gecko.currentId) return
+        Gecko.currentId = id
+        AppLog.i("Sonando: $id")
+        PlayerService.update()
+        if (Music.isBlocked(this, id)) {
+            AppLog.i("Tema bloqueado, se saltea: $id")
+            gecko.postDelayed({ Gecko.media?.nextTrack() }, 1500)
         }
     }
 
