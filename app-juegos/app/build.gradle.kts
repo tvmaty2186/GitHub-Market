@@ -15,7 +15,9 @@ android {
         // Versión para tele (-Ptv=true): 32 bits, que es lo que usan casi todos los televisores.
         ndk { abiFilters += setOf(if (tv) "armeabi-v7a" else "arm64-v8a") }
         buildConfigField("boolean", "TV", tv.toString())
-        applicationId = "ar.maty.juegossinpublicidad"
+        // La de la tele es otra app: nunca se instala encima de la del celular ni al revés.
+        applicationId = if (tv) "ar.maty.juegossinpublicidad.tv" else "ar.maty.juegossinpublicidad"
+        manifestPlaceholders["etiqueta"] = if (tv) "Juegos sin publicidad TV" else "Juegos sin publicidad"
         minSdk = 26
         targetSdk = 34
         versionCode = ((project.findProperty("vc") as String?)?.toInt() ?: 6)

@@ -35,7 +35,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Juegos sin publicidad"
+        android:label="${etiqueta}"
         android:banner="@drawable/tv_banner"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 

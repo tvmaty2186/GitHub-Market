@@ -27,6 +27,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Tv.wrongDevice(this)) return
         window.statusBarColor = Config.BLUE
         col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

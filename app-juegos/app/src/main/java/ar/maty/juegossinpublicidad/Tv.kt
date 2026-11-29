@@ -30,6 +30,29 @@ object Tv {
         return b.build()
     }
 
+    fun isTelevision(c: android.content.Context): Boolean =
+        (c.getSystemService(android.content.Context.UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            c.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+
+    /** Si se instaló la versión equivocada (la de tele en el celular o al revés), avisa y no sigue. */
+    fun wrongDevice(a: Activity): Boolean {
+        val tele = isTelevision(a)
+        if (tele == on) return false
+        val msg = if (on)
+            "Esta es la versión para televisores.\n\nPara el celular bajá la versión común desde:\n" +
+                "https://github.com/tvmaty2186/GitHub-Market/releases/download/apk-juegos/JuegosSinPublicidad.apk\n\nDespués podés desinstalar esta."
+        else
+            "Esta es la versión para celulares.\n\nPara la tele abrí Downloader y escribí el código 1223674.\n\nDespués podés desinstalar esta."
+        android.app.AlertDialog.Builder(a)
+            .setTitle("Versión equivocada")
+            .setMessage(msg)
+            .setCancelable(false)
+            .setPositiveButton("Cerrar") { _, _ -> a.finish() }
+            .show()
+        return true
+    }
+
     fun ytHome() = if (on) YT_TV else "https://m.youtube.com"
 
     /** En la tele, la pantalla de YouTube para TV necesita presentarse como tele; el resto, normal. */
