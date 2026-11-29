@@ -6,150 +6,190 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 
-/** Pantalla "Música": tema actual, favoritos, listas propias y temas bloqueados. */
+/** "Mi música": estilo YouTube Music (negro, rojo, blanco). Sonando ahora, Me gusta, listas y bloqueados. */
 class MusicActivity : Activity() {
 
     private lateinit var col: LinearLayout
-    private val BG = Color.parseColor("#0F0F0F")
-    private val CARD = Color.parseColor("#212121")
-    private val ACC = Color.parseColor("#FF0033")
-    private val SOFT = Color.parseColor("#AAAAAA")
+    private val BG = Color.parseColor("#030303")
+    private val CARD = Color.parseColor("#1A1A1A")
+    private val RED = Color.parseColor("#FF0033")
+    private val GRAY = Color.parseColor("#AAAAAA")
+    private var tab = 0   // 0 Me gusta · 1 Listas · 2 Bloqueados
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun round(color: Int, r: Int = 16) = GradientDrawable().apply { cornerRadius = dp(r).toFloat(); setColor(color) }
+    private fun round(color: Int, r: Int = 12) = GradientDrawable().apply { cornerRadius = dp(r).toFloat(); setColor(color) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = BG
-        col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(20), dp(16), dp(32)) }
+        col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), dp(40)) }
         setContentView(ScrollView(this).apply { setBackgroundColor(BG); addView(col) })
     }
 
     override fun onResume() { super.onResume(); render() }
 
-    private fun title(t: String, size: Float = 20f) = TextView(this).apply {
-        text = t; textSize = size; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE)
-        setPadding(dp(2), dp(22), 0, dp(10))
+    private fun tv(t: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply {
+        text = t; textSize = size; setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD)
     }
 
-    private fun note(t: String) = TextView(this).apply { text = t; textSize = 14f; setTextColor(SOFT); setPadding(0, 0, 0, dp(8)) }
+    private fun add(v: View, bottom: Int = 12) =
+        col.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(bottom) })
 
-    private fun pill(t: String, color: Int = CARD, onClick: () -> Unit) = TextView(this).apply {
-        text = t; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-        background = round(color, 22); setPadding(dp(14), dp(12), dp(14), dp(12))
+    private fun pill(t: String, filled: Boolean, onClick: () -> Unit) = tv(t, 14f, if (filled) Color.BLACK else Color.WHITE, true).apply {
+        gravity = Gravity.CENTER
+        background = if (filled) round(Color.WHITE, 20) else GradientDrawable().apply {
+            cornerRadius = dp(20).toFloat(); setStroke(dp(1), Color.parseColor("#555555"))
+        }
+        setPadding(dp(16), dp(10), dp(16), dp(10))
         setOnClickListener { onClick() }
     }
 
-    private fun row(vararg views: TextView) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        views.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4); marginEnd = dp(4) }) }
+    private fun thumb(id: String?, w: Int, h: Int) = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        background = round(Color.parseColor("#2A2A2A"), 8)
+        outlineProvider = ViewOutlineProvider.BACKGROUND; clipToOutline = true
+        if (id != null) Thumbs.load(this, id)
+        layoutParams = LinearLayout.LayoutParams(dp(w), dp(h))
     }
-
-    private fun add(v: android.view.View, bottom: Int = 10) =
-        col.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(bottom) })
 
     private fun render() {
         col.removeAllViews()
-        col.addView(title("Mi música", 28f))
-        add(pill("Abrir YouTube Music", ACC) { Music.open(this, Music.MUSIC_HOME) })
+
+        // ----- encabezado -----
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_note_white)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(RED) }
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        head.addView(tv("Mi música", 26f, bold = true).apply { setPadding(dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(pill("Abrir", true) { Music.open(this, Music.MUSIC_HOME) })
+        add(head, 18)
 
         // ----- sonando ahora -----
-        val cur = Music.current()
-        if (cur != null) {
-            col.addView(title("Sonando ahora"))
-            add(TextView(this).apply {
-                text = "${cur.title}\n${cur.artist}"; textSize = 16f; setTextColor(Color.WHITE)
-                background = round(CARD); setPadding(dp(16), dp(14), dp(16), dp(14))
-                setOnClickListener { Music.open(this@MusicActivity, "") }
-            })
+        Music.current()?.let { cur ->
+            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(CARD, 16); setPadding(dp(14), dp(14), dp(14), dp(14)) }
+            card.addView(tv(if (Gecko.playing) "SONANDO AHORA" else "EN PAUSA", 11f, RED, true))
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(12)) }
+            r.addView(thumb(cur.id, 112, 63))
+            val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+            tx.addView(tv(cur.title, 16f, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+            tx.addView(tv(cur.artist, 13f, GRAY).apply { maxLines = 1 })
+            r.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(r)
+            val acts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val fav = Music.isFavorite(this, cur.id)
-            add(row(
-                pill(if (fav) "★  Favorito" else "☆  Favorito") { Music.toggleFavorite(this, cur); render() },
-                pill("No me gusta") { Music.dislikeCurrent(this); toast("Bloqueado. No va a volver a sonar."); col.postDelayed({ render() }, 800) }
-            ))
-            add(row(
-                pill("+  A una lista") { pickList(cur) },
-                pill("Mix parecido") { Music.mix(this, cur.id) }
-            ))
-        } else {
-            add(note("Cuando estés escuchando algo, acá vas a poder marcarlo como favorito, bloquearlo, sumarlo a una lista o armar un mix de temas parecidos."))
+            listOf<Pair<String, () -> Unit>>(
+                (if (fav) "👍 Te gusta" else "👍 Me gusta") to { Music.toggleFavorite(this, cur); render() },
+                "👎" to { Music.dislikeCurrent(this); col.postDelayed({ render() }, 900) },
+                "＋ Lista" to { Music.pickList(this, cur) { render() } },
+                "⋮" to { Music.menu(this, cur) { render() } },
+            ).forEach { (t, f) -> acts.addView(pill(t, t.startsWith("👍 Te"), f), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) }) }
+            card.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(acts) })
+            card.setOnClickListener { Music.open(this, "") }
+            add(card, 20)
         }
 
-        // ----- favoritos -----
-        val favs = Music.favorites(this)
-        col.addView(title("Favoritos · ${favs.size}"))
-        if (favs.isEmpty()) add(note("Tocá ☆ Favorito mientras suena un tema para guardarlo acá."))
-        else {
-            add(row(pill("Reproducir todo", ACC) { Music.playAll(this, favs, false) },
-                    pill("Aleatorio") { Music.playAll(this, favs, true) }))
-            favs.take(30).forEach { t -> add(trackRow(t, "Quitar de favoritos") { Music.removeFavorite(this, t.id); render() }, 6) }
+        // ----- pestañas -----
+        val favs = Music.favorites(this); val lists = Music.listNames(this); val bl = Music.blocked(this)
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Me gusta · ${favs.size}", "Listas · ${lists.size}", "Bloqueados · ${bl.size}").forEachIndexed { i, t ->
+            tabs.addView(pill(t, i == tab) { tab = i; render() }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         }
+        add(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }, 16)
 
-        // ----- listas -----
-        col.addView(title("Mis listas"))
-        add(pill("+  Nueva lista") { newList(null) })
-        Music.listNames(this).forEach { name ->
-            val n = Music.list(this, name).size
-            add(TextView(this).apply {
-                text = "$name\n$n ${if (n == 1) "tema" else "temas"}"
-                textSize = 16f; setTextColor(Color.WHITE); background = round(CARD)
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                setOnClickListener { openList(name) }
-            }, 6)
-        }
-
-        // ----- bloqueados -----
-        val bl = Music.blocked(this)
-        col.addView(title("Bloqueados · ${bl.size}"))
-        if (bl.isEmpty()) add(note("Los temas que marques con \"No me gusta\" se saltean solos y aparecen acá."))
-        else bl.take(30).forEach { t -> add(trackRow(t, "Desbloquear") { Music.unblock(this, t.id); render() }, 6) }
-    }
-
-    private fun trackRow(t: Track, removeLabel: String, onRemove: () -> Unit) = TextView(this).apply {
-        text = t.title + if (t.artist.isNotEmpty()) "\n${t.artist}" else ""
-        textSize = 15f; setTextColor(Color.WHITE); background = round(CARD)
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        setOnClickListener { Music.playOne(this@MusicActivity, t) }
-        setOnLongClickListener {
-            AlertDialog.Builder(this@MusicActivity).setTitle(t.title)
-                .setItems(arrayOf("▶ Reproducir", "📻 Mix parecido", removeLabel)) { _, w ->
-                    when (w) { 0 -> Music.playOne(this@MusicActivity, t); 1 -> Music.mix(this@MusicActivity, t.id); 2 -> onRemove() }
-                }.show(); true
+        when (tab) {
+            0 -> {
+                if (favs.isEmpty()) empty("Todavía no hay temas", "Tocá 👍 Me gusta mientras suena un tema y aparece acá.")
+                else {
+                    val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    r.addView(pill("▶  Reproducir todo", true) { Music.playAll(this, favs, false) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+                    r.addView(pill("🔀  Aleatorio", false) { Music.playAll(this, favs, true) }, LinearLayout.LayoutParams(0, -2, 1f))
+                    add(r, 14)
+                    favs.forEach { t -> trackRow(t) }
+                }
+            }
+            1 -> {
+                add(pill("＋  Nueva lista", false) { newList() }, 14)
+                if (lists.isEmpty()) empty("Sin listas todavía", "Creá una lista o usá ＋ Lista mientras suena un tema.")
+                lists.forEach { name -> listRow(name) }
+            }
+            else -> {
+                if (bl.isEmpty()) empty("No hay temas bloqueados", "Los temas con 👎 se saltean solos y aparecen acá.")
+                bl.forEach { t -> trackRow(t, listOf<Pair<String, () -> Unit>>("🔓  Desbloquear" to { Music.unblock(this, t.id); render() })) }
+            }
         }
     }
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun empty(t: String, sub: String) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(16), dp(36), dp(16), dp(36)) }
+        box.addView(tv(t, 17f, bold = true).apply { gravity = Gravity.CENTER })
+        box.addView(tv(sub, 14f, GRAY).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
+        add(box)
+    }
 
-    private fun newList(then: ((String) -> Unit)?) {
+    private fun trackRow(t: Track, extra: List<Pair<String, () -> Unit>> = emptyList()) {
+        val r = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
+            setOnClickListener { Music.playOne(this@MusicActivity, t) }
+        }
+        r.addView(thumb(t.id, 96, 54))
+        val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(4), 0) }
+        tx.addView(tv(t.title, 15f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        tx.addView(tv(t.artist, 13f, GRAY).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        r.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(tv("⋮", 24f, GRAY).apply {
+            gravity = Gravity.CENTER; setPadding(dp(12), dp(4), dp(8), dp(4))
+            setOnClickListener { Music.menu(this@MusicActivity, t, extra) { render() } }
+        })
+        add(r, 8)
+    }
+
+    private fun listRow(name: String) {
+        val l = Music.list(this, name)
+        val r = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
+            setOnClickListener { openList(name) }
+        }
+        val cover = FrameLayout(this)
+        cover.addView(thumb(l.firstOrNull()?.id, 72, 72).apply { layoutParams = FrameLayout.LayoutParams(dp(72), dp(72)) })
+        if (l.isEmpty()) cover.addView(tv("♪", 28f, GRAY).apply { gravity = Gravity.CENTER }, FrameLayout.LayoutParams(dp(72), dp(72)))
+        r.addView(cover)
+        val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
+        tx.addView(tv(name, 16f, bold = true))
+        tx.addView(tv("Lista · ${l.size} ${if (l.size == 1) "tema" else "temas"}", 13f, GRAY))
+        r.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(tv("▶", 18f, Color.BLACK, true).apply {
+            gravity = Gravity.CENTER; background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+            setOnClickListener { Music.playAll(this@MusicActivity, l, false) }
+        }, LinearLayout.LayoutParams(dp(42), dp(42)))
+        add(r, 10)
+    }
+
+    private fun newList() {
         val et = EditText(this).apply { hint = "Ej: Para el auto"; setPadding(dp(20), dp(16), dp(20), dp(16)) }
         AlertDialog.Builder(this).setTitle("Nueva lista").setView(et)
-            .setPositiveButton("Crear") { _, _ ->
-                val n = et.text.toString().trim()
-                if (n.isNotEmpty()) { Music.createList(this, n); then?.invoke(n); render() }
-            }.setNegativeButton("Cancelar", null).show()
-    }
-
-    private fun pickList(t: Track) {
-        val names = Music.listNames(this)
-        val opts = (names + "＋ Nueva lista").toTypedArray()
-        AlertDialog.Builder(this).setTitle("Agregar a…").setItems(opts) { _, w ->
-            if (w == names.size) newList { n -> Music.addToList(this, n, t); toast("Agregado a $n") }
-            else toast(if (Music.addToList(this, names[w], t)) "Agregado a ${names[w]}" else "Ya estaba en ${names[w]}")
-            render()
-        }.show()
+            .setPositiveButton("Crear") { _, _ -> val n = et.text.toString().trim(); if (n.isNotEmpty()) { Music.createList(this, n); render() } }
+            .setNegativeButton("Cancelar", null).show()
     }
 
     private fun openList(name: String) {
         val l = Music.list(this, name)
-        val items = (listOf("▶ Reproducir todo", "🔀 Aleatorio") + l.map { "♪ ${it.title}" } + "🗑 Borrar lista").toTypedArray()
-        AlertDialog.Builder(this).setTitle("$name (${l.size})").setItems(items) { _, w ->
+        val items = (listOf("▶  Reproducir todo", "🔀  Aleatorio") + l.map { "♪  ${it.title}" } + "🗑  Borrar lista").toTypedArray()
+        AlertDialog.Builder(this).setTitle("$name · ${l.size} temas").setItems(items) { _, w ->
             when {
                 w == 0 -> Music.playAll(this, l, false)
                 w == 1 -> Music.playAll(this, l, true)
@@ -158,9 +198,7 @@ class MusicActivity : Activity() {
                     .setNegativeButton("No", null).show()
                 else -> {
                     val t = l[w - 2]
-                    AlertDialog.Builder(this).setTitle(t.title).setItems(arrayOf("▶ Reproducir", "📻 Mix parecido", "Quitar de la lista")) { _, x ->
-                        when (x) { 0 -> Music.playOne(this, t); 1 -> Music.mix(this, t.id); 2 -> { Music.removeFromList(this, name, t.id); render() } }
-                    }.show()
+                    Music.menu(this, t, listOf<Pair<String, () -> Unit>>("➖  Quitar de \"$name\"" to { Music.removeFromList(this, name, t.id); render() })) { render() }
                 }
             }
         }.show()

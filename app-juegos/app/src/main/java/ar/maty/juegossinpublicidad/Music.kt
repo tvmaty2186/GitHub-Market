@@ -102,6 +102,47 @@ object Music {
     }
     fun removeFromList(c: Context, name: String, id: String) = saveList(c, name, list(c, name).filter { it.id != id })
 
+    // ---------- menú ⋮ ----------
+
+    /** Elegir una lista (o crear una nueva) para agregar el tema. */
+    fun pickList(a: android.app.Activity, t: Track, done: () -> Unit = {}) {
+        val names = listNames(a)
+        val opts = (names.map { "📋  $it  (${list(a, it).size})" } + "＋  Crear lista nueva").toTypedArray()
+        android.app.AlertDialog.Builder(a).setTitle("Agregar \"${t.title}\" a…").setItems(opts) { _, w ->
+            if (w == names.size) {
+                val et = android.widget.EditText(a).apply { hint = "Nombre de la lista"; setPadding(50, 40, 50, 40) }
+                android.app.AlertDialog.Builder(a).setTitle("Nueva lista").setView(et)
+                    .setPositiveButton("Crear y agregar") { _, _ ->
+                        val n = et.text.toString().trim()
+                        if (n.isNotEmpty()) { createList(a, n); addToList(a, n, t); toast(a, "Agregado a $n"); done() }
+                    }.setNegativeButton("Cancelar", null).show()
+            } else {
+                toast(a, if (addToList(a, names[w], t)) "Agregado a ${names[w]}" else "Ya estaba en ${names[w]}"); done()
+            }
+        }.show()
+    }
+
+    private fun toast(a: android.app.Activity, s: String) = android.widget.Toast.makeText(a, s, android.widget.Toast.LENGTH_SHORT).show()
+
+    /** Menú de los 3 puntitos para un tema. */
+    fun menu(a: android.app.Activity, t: Track, extra: List<Pair<String, () -> Unit>> = emptyList(), done: () -> Unit = {}) {
+        val fav = isFavorite(a, t.id)
+        val items = mutableListOf<Pair<String, () -> Unit>>(
+            (if (fav) "👍  Quitar de Me gusta" else "👍  Me gusta") to { toggleFavorite(a, t); done() },
+            "📋  Agregar a una lista…" to { pickList(a, t, done) },
+            "📻  Mix de temas parecidos" to { mix(a, t.id) },
+            "🔗  Compartir tema" to {
+                a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "${t.title} — ${t.artist}\nhttps://music.youtube.com/watch?v=${t.id}"), "Compartir tema"))
+            },
+            "👎  No me gusta (no volver a escuchar)" to {
+                if (Gecko.currentId == t.id) dislikeCurrent(a) else block(a, t); toast(a, "Bloqueado"); done()
+            },
+        )
+        items.addAll(extra)
+        android.app.AlertDialog.Builder(a).setTitle(t.title).setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
+    }
+
     // ---------- reproducir ----------
 
     fun open(c: Context, url: String) {

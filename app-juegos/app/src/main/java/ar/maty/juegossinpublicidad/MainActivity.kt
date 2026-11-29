@@ -124,7 +124,29 @@ class MainActivity : Activity() {
         half(R.drawable.ic_note_white, "YouTube Music") {
             if (Gecko.currentUrl?.contains("music.youtube") == true) openYouTube() else Music.open(this, Music.MUSIC_HOME)
         }.setOnLongClickListener { startActivity(Intent(this, MusicActivity::class.java)); true }
-        col.addView(split, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
+        col.addView(split, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+        val nFav = Music.favorites(this).size; val nList = Music.listNames(this).size; val nBl = Music.blocked(this).size
+        col.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = round(Color.parseColor("#0F0F0F"), 18)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_note_white)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#FF0033")) }
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+            }, LinearLayout.LayoutParams(dp(36), dp(36)))
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0)
+                addView(TextView(this@MainActivity).apply { text = "Mi música"; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE) })
+                addView(TextView(this@MainActivity).apply {
+                    text = "👍 $nFav me gusta  ·  📋 $nList ${if (nList == 1) "lista" else "listas"}  ·  👎 $nBl"
+                    textSize = 13f; setTextColor(Color.parseColor("#AAAAAA"))
+                })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(this@MainActivity).apply { text = "›"; textSize = 26f; setTextColor(Color.parseColor("#AAAAAA")) })
+            setOnClickListener { startActivity(Intent(this@MainActivity, MusicActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
 
         if (Gecko.media != null && Gecko.title != null) addMiniPlayer()
 
@@ -266,13 +288,13 @@ class MainActivity : Activity() {
             background = round(Color.parseColor("#40FFFFFF"), 18); setPadding(dp(14), dp(8), dp(14), dp(8))
             setOnClickListener { onClick(); ticker.postDelayed({ updateMiniPlayer() }, 400) }
         }.also { extra.addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6); marginEnd = dp(6) }) }
-        favChip = chip("☆ Favorito") {
-            Music.current()?.let { val on = Music.toggleFavorite(this, it); Toast.makeText(this, if (on) "Guardado en favoritos" else "Quitado de favoritos", Toast.LENGTH_SHORT).show() }
+        favChip = chip("👍 Me gusta") {
+            Music.current()?.let { val on = Music.toggleFavorite(this, it); Toast.makeText(this, if (on) "Agregado a Me gusta" else "Quitado de Me gusta", Toast.LENGTH_SHORT).show() }
         }
-        chip("📋 Mis listas") { startActivity(Intent(this, MusicActivity::class.java)) }
-        chip("👎") {
+        chip("👎 No me gusta") {
             if (Music.dislikeCurrent(this)) Toast.makeText(this, "Bloqueado. No va a volver a sonar.", Toast.LENGTH_SHORT).show()
         }
+        chip("  ⋮  ") { Music.current()?.let { t -> Music.menu(this, t, listOf<Pair<String, () -> Unit>>("🎵  Ir a Mi música" to { startActivity(Intent(this, MusicActivity::class.java)) })) { render() } } }
         box.addView(extra, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(6) })
 
         card.addView(box, android.widget.FrameLayout.LayoutParams(-1, -2))
@@ -288,7 +310,9 @@ class MainActivity : Activity() {
         artistTv?.text = Gecko.artist ?: ""
         Gecko.art?.let { if (artIv?.tag !== it) { artIv?.setImageBitmap(it); artIv?.tag = it } }
         val cur = Music.current()
-        favChip?.text = if (cur != null && Music.isFavorite(this, cur.id)) "★ Favorito" else "☆ Favorito"
+        val liked = cur != null && Music.isFavorite(this, cur.id)
+        favChip?.text = if (liked) "👍 Te gusta" else "👍 Me gusta"
+        favChip?.background = round(if (liked) Color.parseColor("#FF0033") else Color.parseColor("#40FFFFFF"), 18)
         playBtn?.setImageResource(if (Gecko.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
         val dur = Gecko.durationMs
         if (!dragging) {
