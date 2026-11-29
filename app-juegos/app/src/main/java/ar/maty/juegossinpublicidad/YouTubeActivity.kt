@@ -145,7 +145,6 @@ class YouTubeActivity : Activity() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
     private lateinit var loading: TextView
-    private var canGoBack = false
     private var fullScreen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -183,68 +182,14 @@ class YouTubeActivity : Activity() {
         root.addView(loading, FrameLayout.LayoutParams(-1, -1))
         setContentView(outer)
 
-        val rt = Gecko.runtime(this)
         val firstTime = Gecko.session == null
-        val s = Gecko.session ?: GeckoSession().also { it.open(rt); Gecko.session = it }
+        val s = Engine.session(this)
         gecko.setSession(s)
-
-        s.navigationDelegate = object : GeckoSession.NavigationDelegate {
-            override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) { this@YouTubeActivity.canGoBack = canGoBack }
-            override fun onLocationChange(session: GeckoSession, url: String?,
-                perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, hasUserGesture: Boolean) {
-                Gecko.currentUrl = url
-                AppLog.i("Dirección: ${url?.take(120)}")
-                Music.idFromUrl(url)?.let { onTrack(it) }
-            }
-        }
-        s.contentDelegate = object : GeckoSession.ContentDelegate {
-            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { AppLog.i("Pantalla completa: $fullScreen"); setFull(fullScreen) }
-        }
-        s.mediaSessionDelegate = object : MediaSession.Delegate {
-            override fun onActivated(session: GeckoSession, mediaSession: MediaSession) { Gecko.media = mediaSession }
-            override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
-                Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = android.os.SystemClock.elapsedRealtime()
-                Gecko.media = mediaSession; Gecko.playing = true; AppLog.i("Video: reproduciendo"); PlayerService.show(this@YouTubeActivity)
-            }
-            override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
-                Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = android.os.SystemClock.elapsedRealtime()
-                Gecko.playing = false; AppLog.i("Video: pausa"); PlayerService.refresh(this@YouTubeActivity)
-            }
-            override fun onMetadata(session: GeckoSession, mediaSession: MediaSession, meta: MediaSession.Metadata) {
-                Gecko.title = meta.title; Gecko.artist = meta.artist
-                PlayerService.update()
-                meta.artwork?.getBitmap(512)?.accept({ bmp -> Gecko.art = bmp; PlayerService.update() }, { })
-            }
-            override fun onPositionState(session: GeckoSession, mediaSession: MediaSession, state: MediaSession.PositionState) {
-                Gecko.durationMs = (state.duration * 1000).toLong()
-                Gecko.positionMs = (state.position * 1000).toLong()
-                Gecko.positionAt = android.os.SystemClock.elapsedRealtime()
-                Gecko.rate = state.playbackRate.toFloat()
-                PlayerService.update(full = false)
-            }
-            override fun onStop(session: GeckoSession, mediaSession: MediaSession) {
-                Gecko.playing = false; PlayerService.refresh(this@YouTubeActivity)
-            }
-        }
+        Engine.onFullScreen = { AppLog.i("Pantalla completa: $it"); setFull(it) }
 
         Gecko.whenReady {
             runOnUiThread {
                 loading.visibility = View.GONE
-                Gecko.helper?.let { h ->
-                    s.webExtensionController.setMessageDelegate(h, object : WebExtension.MessageDelegate {
-                        override fun onConnect(port: WebExtension.Port) {
-                            Gecko.port = port; AppLog.i("Ayudante conectado a la página")
-                            port.setDelegate(object : WebExtension.PortDelegate {
-                                override fun onPortMessage(message: Any, port: WebExtension.Port) {
-                                    AppLog.i("Mensaje de la página: ${message.javaClass.simpleName} $message")
-                                    val id = (message as? JSONObject)?.optString("id")
-                                        ?: (message as? Map<*, *>)?.get("id")?.toString()
-                                    if (!id.isNullOrEmpty()) runOnUiThread { onTrack(id) }
-                                }
-                            })
-                        }
-                    }, "app")
-                }
                 val url = intent?.getStringExtra("url")
                 if (!url.isNullOrEmpty()) s.loadUri(url)
                 else if (firstTime) s.loadUri("https://m.youtube.com")
@@ -273,7 +218,7 @@ class YouTubeActivity : Activity() {
         when {
             fullScreen -> s?.exitFullScreen()
             // con un video sonando, Atrás NO navega (eso cortaba el video): vuelve a la galería
-            canGoBack && !Gecko.playing -> s?.goBack()
+            Engine.canGoBack && !Gecko.playing -> s?.goBack()
             // volver a la galería SIN cortar el video: sigue sonando de fondo mientras se elige un juego
             else -> minimize()
         }
@@ -294,23 +239,11 @@ class YouTubeActivity : Activity() {
         }
     }
 
-    /** Llega el id del tema que suena: lo guarda y, si está bloqueado, pasa al siguiente. */
-    private fun onTrack(id: String) {
-        if (id == Gecko.currentId) return
-        Gecko.currentId = id
-        AppLog.i("Sonando: $id")
-        PlayerService.update()
-        if (Music.isBlocked(this, id)) {
-            AppLog.i("Tema bloqueado, se saltea: $id")
-            gecko.postDelayed({ Gecko.media?.nextTrack() }, 1500)
-        }
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         val url = intent.getStringExtra("url")
-        if (!url.isNullOrEmpty()) Gecko.whenReady { runOnUiThread { Gecko.session?.loadUri(url) } }
+        if (!url.isNullOrEmpty()) Engine.load(this, url)
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -331,6 +264,7 @@ class YouTubeActivity : Activity() {
     }
 
     override fun onDestroy() {
+        Engine.onFullScreen = null
         gecko.releaseSession()
         if (!Gecko.playing) PlayerService.stop(this)
         super.onDestroy()
@@ -363,31 +297,12 @@ class PlayerService : Service() {
         }
     }
 
-    private lateinit var ms: android.media.session.MediaSession
+    private val ms get() = MediaHub.session(this)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        ms = android.media.session.MediaSession(this, "JuegosSinPublicidad").apply {
-            setCallback(object : android.media.session.MediaSession.Callback() {
-                override fun onPlay() { Gecko.media?.play() }
-                override fun onPause() { Gecko.media?.pause() }
-                override fun onSkipToNext() { Gecko.media?.nextTrack() }
-                override fun onSkipToPrevious() { Gecko.media?.previousTrack() }
-                override fun onSeekTo(pos: Long) { Gecko.media?.seekTo(pos / 1000.0, false) }
-                override fun onStop() { close() }
-                override fun onCustomAction(action: String, extras: Bundle?) {
-                    if (action == "stop") close()
-                    if (action == "dislike") Music.dislikeCurrent(this@PlayerService)
-                    if (action == "like") toggleLike()
-                }
-            })
-            setSessionActivity(PendingIntent.getActivity(this@PlayerService, 3,
-                Intent(this@PlayerService, MusicActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                PendingIntent.FLAG_IMMUTABLE))
-            isActive = true
-        }
         instance = this
     }
 
@@ -408,7 +323,7 @@ class PlayerService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun liked() = Music.current()?.let { Music.isFavorite(this, it.id) } ?: false
+    private fun liked() = MediaHub.liked(this)
 
     private fun toggleLike() {
         Music.current()?.let { Music.toggleFavorite(this, it) }
@@ -424,23 +339,7 @@ class PlayerService : Service() {
         stopSelf()
     }
 
-    fun publishState() {
-        val meta = android.media.MediaMetadata.Builder()
-            .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, Gecko.title ?: "YouTube sin anuncios")
-            .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, Gecko.artist ?: "")
-            .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, Gecko.durationMs)
-        Gecko.art?.let { meta.putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
-        ms.setMetadata(meta.build())
-        ms.setPlaybackState(St.Builder()
-            .setActions(St.ACTION_PLAY or St.ACTION_PAUSE or St.ACTION_PLAY_PAUSE or St.ACTION_SKIP_TO_NEXT or
-                St.ACTION_SKIP_TO_PREVIOUS or St.ACTION_SEEK_TO or St.ACTION_STOP)
-            .setState(if (Gecko.playing) St.STATE_PLAYING else St.STATE_PAUSED, Gecko.positionMs,
-                if (Gecko.playing) Gecko.rate else 0f)
-            .addCustomAction(St.CustomAction.Builder("like", if (liked()) "Quitar de Me gusta" else "Me gusta",
-                if (liked()) R.drawable.ic_like else R.drawable.ic_like_outline).build())
-            .addCustomAction(St.CustomAction.Builder("stop", "Detener", R.drawable.ic_stop).build())
-            .build())
-    }
+    fun publishState() = MediaHub.publish(this)
 
     // Junta varios cambios seguidos (título, imagen, play) en una sola actualización: Android limita a ~5 por segundo.
     private val notifHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -483,7 +382,7 @@ class PlayerService : Service() {
     override fun onDestroy() {
         running = false
         instance = null
-        try { ms.isActive = false; ms.release() } catch (_: Exception) {}
+        MediaHub.publish(this)
         super.onDestroy()
     }
 }

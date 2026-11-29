@@ -1,0 +1,221 @@
+package ar.maty.juegossinpublicidad
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.MediaSession
+import org.mozilla.geckoview.WebExtension
+import android.media.session.PlaybackState as St
+
+/**
+ * Motor de YouTube que funciona con o sin pantalla (para el auto): crea la sesión del navegador,
+ * escucha qué suena y permite buscar temas en una sesión aparte.
+ */
+object Engine {
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile var canGoBack = false
+    var onFullScreen: ((Boolean) -> Unit)? = null
+    /** Última lista reproducida (para "aleatorio"). */
+    var lastTracks: List<Track>? = null
+
+    fun session(c: Context): GeckoSession {
+        Gecko.session?.let { return it }
+        val app = c.applicationContext
+        val s = GeckoSession()
+        s.open(Gecko.runtime(app))
+        Gecko.session = s
+        s.permissionDelegate = autoplay
+        s.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) { Engine.canGoBack = canGoBack }
+            override fun onLocationChange(session: GeckoSession, url: String?,
+                perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, hasUserGesture: Boolean) {
+                Gecko.currentUrl = url
+                AppLog.i("Dirección: ${url?.take(120)}")
+                Music.idFromUrl(url)?.let { onTrack(app, it) }
+            }
+        }
+        s.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { onFullScreen?.invoke(fullScreen) }
+        }
+        s.mediaSessionDelegate = object : MediaSession.Delegate {
+            override fun onActivated(session: GeckoSession, mediaSession: MediaSession) { Gecko.media = mediaSession }
+            override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
+                Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = SystemClock.elapsedRealtime()
+                Gecko.media = mediaSession; Gecko.playing = true; AppLog.i("Video: reproduciendo")
+                PlayerService.show(app); MediaHub.publish(app)
+            }
+            override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
+                Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = SystemClock.elapsedRealtime()
+                Gecko.playing = false; AppLog.i("Video: pausa"); PlayerService.update(); MediaHub.publish(app)
+            }
+            override fun onMetadata(session: GeckoSession, mediaSession: MediaSession, meta: MediaSession.Metadata) {
+                Gecko.title = meta.title; Gecko.artist = meta.artist
+                PlayerService.update(); MediaHub.publish(app)
+                meta.artwork?.getBitmap(512)?.accept({ bmp -> Gecko.art = bmp; PlayerService.update(); MediaHub.publish(app) }, { })
+            }
+            override fun onPositionState(session: GeckoSession, mediaSession: MediaSession, state: MediaSession.PositionState) {
+                Gecko.durationMs = (state.duration * 1000).toLong()
+                Gecko.positionMs = (state.position * 1000).toLong()
+                Gecko.positionAt = SystemClock.elapsedRealtime()
+                Gecko.rate = state.playbackRate.toFloat()
+                PlayerService.update(full = false); MediaHub.publish(app)
+            }
+            override fun onStop(session: GeckoSession, mediaSession: MediaSession) {
+                Gecko.playing = false; PlayerService.update(); MediaHub.publish(app)
+            }
+        }
+        Gecko.whenReady {
+            main.post {
+                Gecko.helper?.let { h ->
+                    s.webExtensionController.setMessageDelegate(h, portDelegate { msg ->
+                        (msg.optString("id")).takeIf { it.isNotEmpty() }?.let { onTrack(app, it) }
+                    }.also { }, "app")
+                }
+            }
+        }
+        return s
+    }
+
+    /** Deja reproducir sonido solo (sin tocar la pantalla): necesario para el auto. */
+    private val autoplay = object : GeckoSession.PermissionDelegate {
+        override fun onContentPermissionRequest(session: GeckoSession, perm: GeckoSession.PermissionDelegate.ContentPermission): GeckoResult<Int>? =
+            if (perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE ||
+                perm.permission == GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE)
+                GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW) else null
+    }
+
+    private fun portDelegate(onMsg: (JSONObject) -> Unit) = object : WebExtension.MessageDelegate {
+        override fun onConnect(port: WebExtension.Port) {
+            if (Gecko.port == null) Gecko.port = port
+            port.setDelegate(object : WebExtension.PortDelegate {
+                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                    val o = message as? JSONObject ?: return
+                    main.post { onMsg(o) }
+                }
+            })
+        }
+    }
+
+    /** Abre una dirección en el motor, haya o no pantalla de YouTube abierta. */
+    fun load(c: Context, url: String) {
+        val s = session(c)
+        Gecko.whenReady { main.post { AppLog.i("Cargar: ${url.take(100)}"); s.loadUri(url) } }
+    }
+
+    /** Llega el id del tema que suena: lo guarda y, si está bloqueado, pasa al siguiente. */
+    fun onTrack(c: Context, id: String) {
+        if (id == Gecko.currentId) return
+        Gecko.currentId = id
+        AppLog.i("Sonando: $id")
+        PlayerService.update(); MediaHub.publish(c)
+        if (Music.isBlocked(c, id)) {
+            AppLog.i("Tema bloqueado, se saltea: $id")
+            main.postDelayed({ Gecko.media?.nextTrack() }, 1500)
+        }
+    }
+
+    // ---------- búsqueda (en una sesión aparte, para no cortar lo que suena) ----------
+
+    private var searchSession: GeckoSession? = null
+    private var searchCb: ((List<Track>) -> Unit)? = null
+    private val searchTimeout = Runnable { finishSearch(emptyList()) }
+
+    private fun finishSearch(l: List<Track>) {
+        main.removeCallbacks(searchTimeout)
+        val cb = searchCb ?: return
+        searchCb = null
+        AppLog.i("Búsqueda: ${l.size} resultados")
+        cb(l)
+    }
+
+    fun search(c: Context, query: String, cb: (List<Track>) -> Unit) {
+        val app = c.applicationContext
+        searchCb = cb
+        main.removeCallbacks(searchTimeout)
+        main.postDelayed(searchTimeout, 15000)
+        Gecko.whenReady {
+            main.post {
+                val s = searchSession ?: GeckoSession().also { ss ->
+                    ss.open(Gecko.runtime(app))
+                    searchSession = ss
+                    Gecko.helper?.let { h ->
+                        ss.webExtensionController.setMessageDelegate(h, portDelegate { msg ->
+                            val a = msg.optJSONArray("search") ?: return@portDelegate
+                            finishSearch(List(a.length()) { i ->
+                                val o = a.getJSONObject(i); Track(o.getString("id"), o.optString("t"), o.optString("a"))
+                            })
+                        }, "app")
+                    }
+                }
+                s.loadUri("https://music.youtube.com/search?q=" + android.net.Uri.encode(query))
+            }
+        }
+    }
+}
+
+/** La sesión multimedia de Android (notificación, pantalla bloqueada y Android Auto). */
+object MediaHub {
+    private var ms: android.media.session.MediaSession? = null
+
+    fun session(c: Context): android.media.session.MediaSession = ms ?: create(c.applicationContext).also { ms = it }
+
+    private fun create(c: Context) = android.media.session.MediaSession(c, "JuegosSinPublicidad").apply {
+        setCallback(object : android.media.session.MediaSession.Callback() {
+            override fun onPlay() { if (Gecko.media != null) Gecko.media?.play() else Engine.load(c, Music.MUSIC_HOME) }
+            override fun onPause() { Gecko.media?.pause() }
+            override fun onSkipToNext() { Gecko.media?.nextTrack() }
+            override fun onSkipToPrevious() { Gecko.media?.previousTrack() }
+            override fun onSeekTo(pos: Long) { Gecko.media?.seekTo(pos / 1000.0, false) }
+            override fun onStop() { PlayerService.stopPlayback(c) }
+            override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) { AutoCatalog.play(c, mediaId) }
+            override fun onCustomAction(action: String, extras: Bundle?) {
+                when (action) {
+                    "stop" -> PlayerService.stopPlayback(c)
+                    "dislike" -> Music.dislikeCurrent(c)
+                    "like" -> Music.current()?.let { Music.toggleFavorite(c, it) }
+                    "mix" -> Gecko.currentId?.let { Engine.load(c, Music.mixUrl(it)) }
+                    "shuffle" -> Engine.lastTracks?.let { Engine.load(c, Music.allUrl(c, it, true)) }
+                }
+                PlayerService.update(); publish(c)
+            }
+        })
+        setSessionActivity(PendingIntent.getActivity(c, 3,
+            Intent(c, MusicActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE))
+        isActive = true
+    }
+
+    fun liked(c: Context) = Music.current()?.let { Music.isFavorite(c, it.id) } ?: false
+
+    fun publish(c: Context) {
+        val s = session(c)
+        val meta = android.media.MediaMetadata.Builder()
+            .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, Gecko.title ?: "YouTube sin anuncios")
+            .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, Gecko.artist ?: "")
+            .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, Gecko.durationMs)
+        Gecko.art?.let { meta.putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
+        s.setMetadata(meta.build())
+        val like = liked(c)
+        s.setPlaybackState(St.Builder()
+            .setActions(St.ACTION_PLAY or St.ACTION_PAUSE or St.ACTION_PLAY_PAUSE or St.ACTION_SKIP_TO_NEXT or
+                St.ACTION_SKIP_TO_PREVIOUS or St.ACTION_SEEK_TO or St.ACTION_STOP or St.ACTION_PLAY_FROM_MEDIA_ID)
+            .setState(if (Gecko.playing) St.STATE_PLAYING else St.STATE_PAUSED, Gecko.positionMs,
+                if (Gecko.playing) Gecko.rate else 0f)
+            // las dos primeras van en la notificación del celular; el auto muestra todas
+            .addCustomAction(St.CustomAction.Builder("like", if (like) "Quitar de Me gusta" else "Me gusta",
+                if (like) R.drawable.ic_like else R.drawable.ic_like_outline).build())
+            .addCustomAction(St.CustomAction.Builder("stop", "Detener", R.drawable.ic_stop).build())
+            .addCustomAction(St.CustomAction.Builder("shuffle", "Aleatorio", R.drawable.ic_shuffle).build())
+            .addCustomAction(St.CustomAction.Builder("mix", "Radio de temas parecidos", R.drawable.ic_mix).build())
+            .addCustomAction(St.CustomAction.Builder("dislike", "No me gusta", R.drawable.ic_dislike).build())
+            .build())
+    }
+}

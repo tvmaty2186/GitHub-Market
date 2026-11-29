@@ -158,16 +158,28 @@ object Music {
 
     const val MUSIC_HOME = "https://music.youtube.com/"
 
-    fun playOne(c: Context, t: Track) = open(c, "https://music.youtube.com/watch?v=${t.id}")
+    fun oneUrl(id: String) = "https://music.youtube.com/watch?v=$id"
+    fun mixUrl(id: String) = "https://music.youtube.com/watch?v=$id&list=RDAMVM$id"
+
+    /** Varios temas seguidos como lista (máx. 50), salteando bloqueados; opcionalmente arrancando por uno. */
+    fun allUrl(c: Context, tracks: List<Track>, shuffle: Boolean, startId: String? = null): String {
+        Engine.lastTracks = tracks
+        var ids = tracks.filter { !isBlocked(c, it.id) }.map { it.id }
+        if (shuffle) ids = ids.shuffled()
+        if (startId != null && startId in ids) ids = listOf(startId) + (ids - startId)
+        ids = ids.take(50)
+        if (ids.isEmpty()) return MUSIC_HOME
+        if (ids.size == 1) return oneUrl(ids[0])
+        return "https://www.youtube.com/watch_videos?video_ids=" + ids.joinToString(",")
+    }
+
+    fun playOne(c: Context, t: Track) = open(c, oneUrl(t.id))
 
     /** Radio infinita de temas parecidos (mix oficial de YouTube Music). */
-    fun mix(c: Context, id: String) = open(c, "https://music.youtube.com/watch?v=$id&list=RDAMVM$id")
+    fun mix(c: Context, id: String) = open(c, mixUrl(id))
 
-    /** Reproduce varios temas seguidos como una lista (máx. 50), salteando los bloqueados. */
     fun playAll(c: Context, tracks: List<Track>, shuffle: Boolean) {
-        val ids = tracks.filter { !isBlocked(c, it.id) }.map { it.id }.let { if (shuffle) it.shuffled() else it }.take(50)
-        if (ids.isEmpty()) return
-        if (ids.size == 1) { open(c, "https://music.youtube.com/watch?v=${ids[0]}"); return }
-        open(c, "https://www.youtube.com/watch_videos?video_ids=" + ids.joinToString(","))
+        if (tracks.none { !isBlocked(c, it.id) }) return
+        open(c, allUrl(c, tracks, shuffle))
     }
 }

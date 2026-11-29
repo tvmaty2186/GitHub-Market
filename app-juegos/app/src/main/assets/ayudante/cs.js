@@ -36,6 +36,33 @@
       } catch (e) {}
     };
     setInterval(report, 1500);
+
+    // Página de búsqueda (la usa el auto): junta los resultados y se los manda a la app una sola vez.
+    if (/^\/(search|results)/.test(location.pathname)) {
+      let tries = 0;
+      const grab = () => {
+        const out = [], seen = new Set();
+        document.querySelectorAll("ytmusic-responsive-list-item-renderer, ytmusic-card-shelf-renderer, ytm-video-with-context-renderer, ytm-compact-video-renderer").forEach((el) => {
+          const a = el.querySelector("a[href*='watch?v=']");
+          if (!a) return;
+          let id = null;
+          try { id = new URL(a.href, location.href).searchParams.get("v"); } catch (e) {}
+          if (!id || seen.has(id)) return;
+          seen.add(id);
+          const t = ((el.querySelector(".title, h3, .media-item-headline") || a).textContent || "").trim();
+          const sub = ((el.querySelector(".secondary-flex-columns, .subtitle, .media-item-byline, ytm-badge-and-byline-renderer") || {}).textContent || "");
+          const parts = sub.split(/[•·]/).map((x) => x.trim()).filter(Boolean);
+          out.push({ id: id, t: t, a: parts.length > 1 ? parts[1] : (parts[0] || "") });
+        });
+        return out.slice(0, 25);
+      };
+      const tick = () => {
+        const r = grab();
+        if (r.length > 0 || ++tries > 30) { port.postMessage({ search: r }); return; }
+        setTimeout(tick, 400);
+      };
+      setTimeout(tick, 800);
+    }
     document.addEventListener("play", report, true);
   } catch (e) {}
 })();
