@@ -15,6 +15,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.media.session.PlaybackState as St
 import android.util.Rational
 import android.view.Gravity
 import android.view.View
@@ -303,11 +304,10 @@ class PlayerService : Service() {
             .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, Gecko.durationMs)
         Gecko.art?.let { meta.putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
         ms.setMetadata(meta.build())
-        val st = android.media.session.PlaybackState
-        ms.setPlaybackState(st.Builder()
-            .setActions(st.ACTION_PLAY or st.ACTION_PAUSE or st.ACTION_PLAY_PAUSE or st.ACTION_SKIP_TO_NEXT or
-                st.ACTION_SKIP_TO_PREVIOUS or st.ACTION_SEEK_TO or st.ACTION_STOP)
-            .setState(if (Gecko.playing) st.STATE_PLAYING else st.STATE_PAUSED, Gecko.positionMs,
+        ms.setPlaybackState(St.Builder()
+            .setActions(St.ACTION_PLAY or St.ACTION_PAUSE or St.ACTION_PLAY_PAUSE or St.ACTION_SKIP_TO_NEXT or
+                St.ACTION_SKIP_TO_PREVIOUS or St.ACTION_SEEK_TO or St.ACTION_STOP)
+            .setState(if (Gecko.playing) St.STATE_PLAYING else St.STATE_PAUSED, Gecko.positionMs,
                 if (Gecko.playing) Gecko.rate else 0f)
             .build())
     }
