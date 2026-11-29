@@ -163,7 +163,7 @@ class ParentActivity : Activity() {
 
         // ----- encendido -----
         val on = BlockerVpnService.running
-        addFull(btn(if (on) "🛡  Protección ENCENDIDA — tocá para apagar" else "⚠  Protección APAGADA — tocá para encender", filled = !on) {
+        addFull(btn(if (on) "Protección ENCENDIDA · tocá para apagar" else "Protección APAGADA · tocá para encender", filled = !on) {
             if (on) {
                 startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_STOP))
                 col.postDelayed({ render() }, 400)
@@ -172,7 +172,7 @@ class ParentActivity : Activity() {
         if (BlockerVpnService.listInfo.isNotEmpty()) col.addView(note(BlockerVpnService.listInfo))
 
         val strict = try { Settings.Global.getString(contentResolver, "private_dns_mode") == "hostname" } catch (_: Exception) { false }
-        if (strict) addFull(btn("⚠ Tenés un \"DNS privado\" puesto a mano y choca con esta app. Tocá, entrá a DNS privado y elegí \"Automático\".", filled = true) {
+        if (strict) addFull(btn("Atención: tenés un \"DNS privado\" puesto a mano y choca con esta app. Tocá, entrá a DNS privado y elegí \"Automático\".", filled = true) {
             startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
         })
 
@@ -193,15 +193,15 @@ class ParentActivity : Activity() {
 
         // ----- herramientas -----
         col.addView(title("Herramientas"))
-        addFull(btn("📤  Compartir", filled = true) { Updater.share(this) })
-        addFull(btn("🔄  Buscar actualizaciones") { Updater.check(this, manual = true) })
-        addFull(btn("🛡  Actualizar bloqueador de YouTube ahora") {
+        addFull(btn("Compartir la app", filled = true) { Updater.share(this) })
+        addFull(btn("Buscar actualizaciones") { Updater.check(this, manual = true) })
+        addFull(btn("Actualizar bloqueador de YouTube") {
             Toast.makeText(this, "Revisando el bloqueador…", Toast.LENGTH_SHORT).show()
             Gecko.updateBlocker(applicationContext) { msg ->
                 runOnUiThread { AlertDialog.Builder(this).setMessage(msg).setPositiveButton("OK", null).show() }
             }
         })
-        addFull(btn("🐞  Reporte de errores") { AppLog.show(this) })
+        addFull(btn("Reporte de errores") { AppLog.show(this) })
         addFull(btn("Ver a qué se conectaron los juegos") { showLog() })
         // Limpieza de caché en stand-by: cleanClicked() sigue en el código, sin botón por ahora.
         addFull(btn("Actualizar la lista de anuncios ahora") {
@@ -209,7 +209,7 @@ class ParentActivity : Activity() {
             Toast.makeText(this, "Actualizando… tarda unos segundos", Toast.LENGTH_LONG).show()
             col.postDelayed({ render() }, 6000)
         })
-        addFull(btn(if (Config.usageGranted(this)) "✓ La llavecita se apaga sola al dejar de jugar"
+        addFull(btn(if (Config.usageGranted(this)) "La llavecita se apaga sola al dejar de jugar (activado)"
                     else "Que la llavecita se apague sola al dejar de jugar") {
             if (Config.usageGranted(this)) Toast.makeText(this, "Ya está activado", Toast.LENGTH_SHORT).show()
             else Config.explainUsage(this)

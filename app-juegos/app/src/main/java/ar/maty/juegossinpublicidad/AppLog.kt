@@ -89,7 +89,7 @@ object AppLog {
                     setPadding(30, 20, 30, 20)
                 }
                 AlertDialog.Builder(a)
-                    .setTitle("🐞 Reporte de errores")
+                    .setTitle("Reporte de errores")
                     .setView(ScrollView(a).apply { addView(tv) })
                     .setPositiveButton("Compartir archivo") { _, _ ->
                         val uri = FileProvider.getUriForFile(a, a.packageName + ".files", f)

@@ -107,7 +107,7 @@ object Music {
     /** Elegir una lista (o crear una nueva) para agregar el tema. */
     fun pickList(a: android.app.Activity, t: Track, done: () -> Unit = {}) {
         val names = listNames(a)
-        val opts = (names.map { "📋  $it  (${list(a, it).size})" } + "＋  Crear lista nueva").toTypedArray()
+        val opts = (names.map { "$it  ·  ${list(a, it).size}" } + "+  Crear lista nueva").toTypedArray()
         android.app.AlertDialog.Builder(a).setTitle("Agregar \"${t.title}\" a…").setItems(opts) { _, w ->
             if (w == names.size) {
                 val et = android.widget.EditText(a).apply { hint = "Nombre de la lista"; setPadding(50, 40, 50, 40) }
@@ -128,14 +128,14 @@ object Music {
     fun menu(a: android.app.Activity, t: Track, extra: List<Pair<String, () -> Unit>> = emptyList(), done: () -> Unit = {}) {
         val fav = isFavorite(a, t.id)
         val items = mutableListOf<Pair<String, () -> Unit>>(
-            (if (fav) "👍  Quitar de Me gusta" else "👍  Me gusta") to { toggleFavorite(a, t); done() },
-            "📋  Agregar a una lista…" to { pickList(a, t, done) },
-            "📻  Mix de temas parecidos" to { mix(a, t.id) },
-            "🔗  Compartir tema" to {
+            (if (fav) "Quitar de Me gusta" else "Me gusta") to { toggleFavorite(a, t); done() },
+            "Agregar a una lista…" to { pickList(a, t, done) },
+            "Mix de temas parecidos" to { mix(a, t.id) },
+            "Compartir tema" to {
                 a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, "${t.title} — ${t.artist}\nhttps://music.youtube.com/watch?v=${t.id}"), "Compartir tema"))
             },
-            "👎  No me gusta (no volver a escuchar)" to {
+            "No me gusta (no volver a escuchar)" to {
                 if (Gecko.currentId == t.id) dislikeCurrent(a) else block(a, t); toast(a, "Bloqueado"); done()
             },
         )

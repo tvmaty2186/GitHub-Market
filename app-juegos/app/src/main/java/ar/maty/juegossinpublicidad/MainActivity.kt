@@ -90,7 +90,8 @@ class MainActivity : Activity() {
 
         val on = BlockerVpnService.running
         col.addView(TextView(this).apply {
-            text = if (on) "🛡  Protegido: sin anuncios" else "⚠  Protección apagada (tocá para encender)"
+            text = if (on) "Protegido: sin anuncios" else "Protección apagada · tocá para encender"
+            Ui.start(this, if (on) R.drawable.ic_shield else R.drawable.ic_alert, if (on) Color.WHITE else Config.BLUE, 18)
             textSize = 17f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(if (on) Color.WHITE else Config.BLUE)
@@ -140,7 +141,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0)
                 addView(TextView(this@MainActivity).apply { text = "Mi música"; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE) })
                 addView(TextView(this@MainActivity).apply {
-                    text = "👍 $nFav me gusta  ·  📋 $nList ${if (nList == 1) "lista" else "listas"}  ·  👎 $nBl"
+                    text = "$nFav me gusta  ·  $nList ${if (nList == 1) "lista" else "listas"}  ·  $nBl bloqueados"
                     textSize = 13f; setTextColor(Color.parseColor("#AAAAAA"))
                 })
             }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -187,7 +188,8 @@ class MainActivity : Activity() {
 
         col.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         col.addView(Button(this).apply {
-            text = "⚙  Configuración"
+            text = "Configuración"
+            Ui.start(this, R.drawable.ic_settings, Config.SOFT, 18)
             isAllCaps = false
             textSize = 15f
             setTextColor(Config.SOFT)
@@ -213,7 +215,7 @@ class MainActivity : Activity() {
     private var titleTv: TextView? = null
     private var artistTv: TextView? = null
     private var dragging = false
-    private var favChip: TextView? = null
+    private var favChip: ImageView? = null
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() { updateMiniPlayer(); ticker.postDelayed(this, 1000) }
@@ -238,7 +240,7 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(14), dp(18), dp(10))
         }
         box.addView(TextView(this).apply {
-            text = "▶  YouTube sin anuncios · tocá para abrir"
+            text = "YouTube sin anuncios · tocá para abrir"
             textSize = 13f; setTextColor(Color.parseColor("#FFB3B3"))
         })
         titleTv = TextView(this).apply {
@@ -283,18 +285,19 @@ class MainActivity : Activity() {
         ctl(R.drawable.ic_stop, 52) { PlayerService.stopPlayback(this@MainActivity); render() }
         box.addView(ctrls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
         val extra = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        fun chip(t: String, onClick: () -> Unit) = TextView(this).apply {
-            text = t; textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = round(Color.parseColor("#40FFFFFF"), 18); setPadding(dp(14), dp(8), dp(14), dp(8))
+        fun iconBtn(res: Int, onClick: () -> Unit) = ImageView(this).apply {
+            setImageResource(res); setColorFilter(Color.WHITE)
+            background = round(Color.parseColor("#40FFFFFF"), 24); setPadding(dp(11), dp(11), dp(11), dp(11))
             setOnClickListener { onClick(); ticker.postDelayed({ updateMiniPlayer() }, 400) }
-        }.also { extra.addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6); marginEnd = dp(6) }) }
-        favChip = chip("👍 Me gusta") {
+        }.also { extra.addView(it, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(10); marginEnd = dp(10) }) }
+        favChip = iconBtn(R.drawable.ic_like) {
             Music.current()?.let { val on = Music.toggleFavorite(this, it); Toast.makeText(this, if (on) "Agregado a Me gusta" else "Quitado de Me gusta", Toast.LENGTH_SHORT).show() }
         }
-        chip("👎 No me gusta") {
+        iconBtn(R.drawable.ic_dislike) {
             if (Music.dislikeCurrent(this)) Toast.makeText(this, "Bloqueado. No va a volver a sonar.", Toast.LENGTH_SHORT).show()
         }
-        chip("  ⋮  ") { Music.current()?.let { t -> Music.menu(this, t, listOf<Pair<String, () -> Unit>>("🎵  Ir a Mi música" to { startActivity(Intent(this, MusicActivity::class.java)) })) { render() } } }
+        iconBtn(R.drawable.ic_playlist_add) { Music.current()?.let { Music.pickList(this, it) { render() } } }
+        iconBtn(R.drawable.ic_more) { Music.current()?.let { t -> Music.menu(this, t, listOf<Pair<String, () -> Unit>>("Ir a Mi música" to { startActivity(Intent(this, MusicActivity::class.java)) })) { render() } } }
         box.addView(extra, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(6) })
 
         card.addView(box, android.widget.FrameLayout.LayoutParams(-1, -2))
@@ -311,8 +314,7 @@ class MainActivity : Activity() {
         Gecko.art?.let { if (artIv?.tag !== it) { artIv?.setImageBitmap(it); artIv?.tag = it } }
         val cur = Music.current()
         val liked = cur != null && Music.isFavorite(this, cur.id)
-        favChip?.text = if (liked) "👍 Te gusta" else "👍 Me gusta"
-        favChip?.background = round(if (liked) Color.parseColor("#FF0033") else Color.parseColor("#40FFFFFF"), 18)
+        favChip?.background = round(if (liked) Color.parseColor("#FF0033") else Color.parseColor("#40FFFFFF"), 24)
         playBtn?.setImageResource(if (Gecko.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
         val dur = Gecko.durationMs
         if (!dragging) {

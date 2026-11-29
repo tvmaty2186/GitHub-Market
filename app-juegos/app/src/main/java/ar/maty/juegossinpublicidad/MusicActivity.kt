@@ -46,8 +46,12 @@ class MusicActivity : Activity() {
     private fun add(v: View, bottom: Int = 12) =
         col.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(bottom) })
 
-    private fun pill(t: String, filled: Boolean, onClick: () -> Unit) = tv(t, 14f, if (filled) Color.BLACK else Color.WHITE, true).apply {
+    private fun pill(t: String, filled: Boolean, icon: Int? = null, onClick: () -> Unit) = tv(t, 14f, if (filled) Color.BLACK else Color.WHITE, true).apply {
         gravity = Gravity.CENTER
+        if (icon != null) {
+            Ui.start(this, icon, if (filled) Color.BLACK else Color.WHITE, 18)
+            if (t.isEmpty()) compoundDrawablePadding = 0
+        }
         background = if (filled) round(Color.WHITE, 20) else GradientDrawable().apply {
             cornerRadius = dp(20).toFloat(); setStroke(dp(1), Color.parseColor("#555555"))
         }
@@ -90,12 +94,13 @@ class MusicActivity : Activity() {
             card.addView(r)
             val acts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val fav = Music.isFavorite(this, cur.id)
-            listOf<Pair<String, () -> Unit>>(
-                (if (fav) "👍 Te gusta" else "👍 Me gusta") to { Music.toggleFavorite(this, cur); render() },
-                "👎" to { Music.dislikeCurrent(this); col.postDelayed({ render() }, 900) },
-                "＋ Lista" to { Music.pickList(this, cur) { render() } },
-                "⋮" to { Music.menu(this, cur) { render() } },
-            ).forEach { (t, f) -> acts.addView(pill(t, t.startsWith("👍 Te"), f), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) }) }
+            data class A(val t: String, val icon: Int, val on: Boolean, val f: () -> Unit)
+            listOf(
+                A(if (fav) "Te gusta" else "Me gusta", R.drawable.ic_like, fav) { Music.toggleFavorite(this, cur); render() },
+                A("", R.drawable.ic_dislike, false) { Music.dislikeCurrent(this); col.postDelayed({ render() }, 900) },
+                A("Lista", R.drawable.ic_playlist_add, false) { Music.pickList(this, cur) { render() } },
+                A("", R.drawable.ic_more, false) { Music.menu(this, cur) { render() } },
+            ).forEach { a -> acts.addView(pill(a.t, a.on, a.icon, a.f), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) }) }
             card.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(acts) })
             card.setOnClickListener { Music.open(this, "") }
             add(card, 20)
@@ -111,23 +116,23 @@ class MusicActivity : Activity() {
 
         when (tab) {
             0 -> {
-                if (favs.isEmpty()) empty("Todavía no hay temas", "Tocá 👍 Me gusta mientras suena un tema y aparece acá.")
+                if (favs.isEmpty()) empty("Todavía no hay temas", "Tocá Me gusta mientras suena un tema y aparece acá.")
                 else {
                     val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                    r.addView(pill("▶  Reproducir todo", true) { Music.playAll(this, favs, false) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-                    r.addView(pill("🔀  Aleatorio", false) { Music.playAll(this, favs, true) }, LinearLayout.LayoutParams(0, -2, 1f))
+                    r.addView(pill("Reproducir todo", true, R.drawable.ic_play_small) { Music.playAll(this, favs, false) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+                    r.addView(pill("Aleatorio", false, R.drawable.ic_shuffle) { Music.playAll(this, favs, true) }, LinearLayout.LayoutParams(0, -2, 1f))
                     add(r, 14)
                     favs.forEach { t -> trackRow(t) }
                 }
             }
             1 -> {
-                add(pill("＋  Nueva lista", false) { newList() }, 14)
-                if (lists.isEmpty()) empty("Sin listas todavía", "Creá una lista o usá ＋ Lista mientras suena un tema.")
+                add(pill("Nueva lista", false, R.drawable.ic_playlist_add) { newList() }, 14)
+                if (lists.isEmpty()) empty("Sin listas todavía", "Creá una lista o tocá Lista mientras suena un tema.")
                 lists.forEach { name -> listRow(name) }
             }
             else -> {
-                if (bl.isEmpty()) empty("No hay temas bloqueados", "Los temas con 👎 se saltean solos y aparecen acá.")
-                bl.forEach { t -> trackRow(t, listOf<Pair<String, () -> Unit>>("🔓  Desbloquear" to { Music.unblock(this, t.id); render() })) }
+                if (bl.isEmpty()) empty("No hay temas bloqueados", "Los temas con No me gusta se saltean solos y aparecen acá.")
+                bl.forEach { t -> trackRow(t, listOf<Pair<String, () -> Unit>>("Desbloquear" to { Music.unblock(this, t.id); render() })) }
             }
         }
     }
@@ -150,10 +155,10 @@ class MusicActivity : Activity() {
         tx.addView(tv(t.title, 15f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         tx.addView(tv(t.artist, 13f, GRAY).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         r.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
-        r.addView(tv("⋮", 24f, GRAY).apply {
-            gravity = Gravity.CENTER; setPadding(dp(12), dp(4), dp(8), dp(4))
+        r.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_more); setColorFilter(GRAY); setPadding(dp(10), dp(10), dp(6), dp(10))
             setOnClickListener { Music.menu(this@MusicActivity, t, extra) { render() } }
-        })
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
         add(r, 8)
     }
 
@@ -172,8 +177,9 @@ class MusicActivity : Activity() {
         tx.addView(tv(name, 16f, bold = true))
         tx.addView(tv("Lista · ${l.size} ${if (l.size == 1) "tema" else "temas"}", 13f, GRAY))
         r.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
-        r.addView(tv("▶", 18f, Color.BLACK, true).apply {
-            gravity = Gravity.CENTER; background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+        r.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_play_small); setColorFilter(Color.BLACK); setPadding(dp(9), dp(9), dp(9), dp(9))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
             setOnClickListener { Music.playAll(this@MusicActivity, l, false) }
         }, LinearLayout.LayoutParams(dp(42), dp(42)))
         add(r, 10)
@@ -188,7 +194,7 @@ class MusicActivity : Activity() {
 
     private fun openList(name: String) {
         val l = Music.list(this, name)
-        val items = (listOf("▶  Reproducir todo", "🔀  Aleatorio") + l.map { "♪  ${it.title}" } + "🗑  Borrar lista").toTypedArray()
+        val items = (listOf("Reproducir todo", "Aleatorio") + l.map { "   ${it.title}" } + "Borrar lista").toTypedArray()
         AlertDialog.Builder(this).setTitle("$name · ${l.size} temas").setItems(items) { _, w ->
             when {
                 w == 0 -> Music.playAll(this, l, false)
@@ -198,7 +204,7 @@ class MusicActivity : Activity() {
                     .setNegativeButton("No", null).show()
                 else -> {
                     val t = l[w - 2]
-                    Music.menu(this, t, listOf<Pair<String, () -> Unit>>("➖  Quitar de \"$name\"" to { Music.removeFromList(this, name, t.id); render() })) { render() }
+                    Music.menu(this, t, listOf<Pair<String, () -> Unit>>("Quitar de \"$name\"" to { Music.removeFromList(this, name, t.id); render() })) { render() }
                 }
             }
         }.show()
