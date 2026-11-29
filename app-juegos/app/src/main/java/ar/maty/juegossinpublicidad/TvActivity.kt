@@ -68,6 +68,7 @@ class TvActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Tv.wrongDevice(this)) return
+        Gecko.runtime(this)   // prende el motor de entrada, así las búsquedas y videos arrancan rápido
         window.statusBarColor = BG
         val root = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(BG) }
 
@@ -377,8 +378,11 @@ class TvActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(pill("Configuración", R.drawable.ic_settings) { startActivity(Intent(this, ParentActivity::class.java)) },
             LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(14) })
-        col.addView(pill("Buscar actualizaciones", R.drawable.ic_shield) { Updater.check(this, true) })
+        col.addView(pill("Buscar actualizaciones", R.drawable.ic_shield) { Updater.check(this, true) },
+            LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(14) })
+        col.addView(pill("Ver diagnóstico", R.drawable.ic_alert) { AppLog.showBig(this) })
         content.addView(col)
+        content.addView(note("Si algo no anda: probalo, volvé acá, tocá \"Ver diagnóstico\" y sacale una foto a la pantalla.").apply { setPadding(0, dp(18), 0, 0) })
     }
 
     // ---------- filas fijadas en Inicio ----------

@@ -78,6 +78,21 @@ object AppLog {
         return sb.toString()
     }
 
+    /** Diagnóstico en letra grande para sacarle una foto a la tele (no se envía nada). */
+    fun showBig(a: Activity) {
+        val lines = synchronized(buf) { buf.toList() }.takeLast(28)
+        val head = "Versión " + (try { a.packageManager.getPackageInfo(a.packageName, 0).versionName } catch (_: Exception) { "?" }) +
+            " · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n" +
+            "Motor: ${Gecko.runtime != null} · Sesión: ${Gecko.session != null} · Ayudante: ${Gecko.helper != null}\n\n"
+        val tv = TextView(a).apply {
+            text = head + lines.joinToString("\n").ifEmpty { "(sin registros: probá buscar o reproducir algo y volvé)" }
+            textSize = 15f; setTextColor(android.graphics.Color.WHITE); setPadding(40, 30, 40, 30)
+            setBackgroundColor(android.graphics.Color.BLACK)
+        }
+        AlertDialog.Builder(a).setTitle("Diagnóstico: sacale una foto")
+            .setView(ScrollView(a).apply { addView(tv) }).setPositiveButton("Cerrar", null).show()
+    }
+
     /** Pantalla de reporte: ver, copiar o compartir como archivo. */
     fun show(a: Activity) {
         Toast.makeText(a, "Armando el reporte…", Toast.LENGTH_SHORT).show()

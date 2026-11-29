@@ -163,6 +163,8 @@ object Engine {
         val app = appCtx!!
         val query = p.query
         searchCb = p.cb
+        AppLog.i("Buscar ${if (p.videos) "videos" else "música"}: $query")
+        Gecko.runtime(app)   // arranca el motor si todavía no estaba (en la tele nadie lo había prendido)
         main.removeCallbacks(searchTimeout)
         main.postDelayed(searchTimeout, 15000)
         Gecko.whenReady {
