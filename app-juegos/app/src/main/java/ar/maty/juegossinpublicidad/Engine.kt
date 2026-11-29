@@ -95,7 +95,7 @@ object Engine {
         Gecko.whenReady {
             main.post {
                 Gecko.helper?.let { h ->
-                    s.webExtensionController.setMessageDelegate(h, portDelegate(main = true) { msg ->
+                    s.webExtensionController.setMessageDelegate(h, portDelegate(isMain = true) { msg ->
                         (msg.optString("id")).takeIf { it.isNotEmpty() }?.let { onTrack(app, it) }
                     }.also { }, "app")
                 }
@@ -130,10 +130,10 @@ object Engine {
                 GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW) else null
     }
 
-    private fun portDelegate(main: Boolean = false, onMsg: (JSONObject) -> Unit) = object : WebExtension.MessageDelegate {
+    private fun portDelegate(isMain: Boolean = false, onMsg: (JSONObject) -> Unit) = object : WebExtension.MessageDelegate {
         override fun onConnect(port: WebExtension.Port) {
             if (Gecko.port == null) Gecko.port = port
-            if (main) { mainPort = port; if (mini) try { port.postMessage(JSONObject().put("mini", true)) } catch (_: Exception) {} }
+            if (isMain) { mainPort = port; if (mini) try { port.postMessage(JSONObject().put("mini", true)) } catch (_: Exception) {} }
             port.setDelegate(object : WebExtension.PortDelegate {
                 override fun onPortMessage(message: Any, port: WebExtension.Port) {
                     val o = message as? JSONObject ?: return
