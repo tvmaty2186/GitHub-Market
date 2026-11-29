@@ -363,10 +363,11 @@ class PlayerService : Service() {
                 override fun onCustomAction(action: String, extras: Bundle?) {
                     if (action == "stop") close()
                     if (action == "dislike") Music.dislikeCurrent(this@PlayerService)
+                    if (action == "like") toggleLike()
                 }
             })
             setSessionActivity(PendingIntent.getActivity(this@PlayerService, 3,
-                Intent(this@PlayerService, YouTubeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                Intent(this@PlayerService, MusicActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE))
             isActive = true
         }
@@ -380,6 +381,7 @@ class PlayerService : Service() {
             "prev" -> Gecko.media?.previousTrack()
             "close" -> { close(); return START_NOT_STICKY }
             "dislike" -> Music.dislikeCurrent(this)
+            "like" -> toggleLike()
         }
         running = true
         publishState()
@@ -387,6 +389,13 @@ class PlayerService : Service() {
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(ID, n)
         return START_NOT_STICKY
+    }
+
+    private fun liked() = Music.current()?.let { Music.isFavorite(this, it.id) } ?: false
+
+    private fun toggleLike() {
+        Music.current()?.let { Music.toggleFavorite(this, it) }
+        publishState(); publishNotification()
     }
 
     fun close() {
@@ -410,7 +419,8 @@ class PlayerService : Service() {
                 St.ACTION_SKIP_TO_PREVIOUS or St.ACTION_SEEK_TO or St.ACTION_STOP)
             .setState(if (Gecko.playing) St.STATE_PLAYING else St.STATE_PAUSED, Gecko.positionMs,
                 if (Gecko.playing) Gecko.rate else 0f)
-            .addCustomAction(St.CustomAction.Builder("dislike", "No me gusta", R.drawable.ic_dislike).build())
+            .addCustomAction(St.CustomAction.Builder("like", if (liked()) "Quitar de Me gusta" else "Me gusta",
+                if (liked()) R.drawable.ic_like else R.drawable.ic_like_outline).build())
             .addCustomAction(St.CustomAction.Builder("stop", "Detener", R.drawable.ic_stop).build())
             .build())
     }
@@ -447,7 +457,7 @@ class PlayerService : Service() {
             .addAction(if (Gecko.playing) act(android.R.drawable.ic_media_pause, "Pausar", "toggle", 1)
                        else act(android.R.drawable.ic_media_play, "Reproducir", "toggle", 1))
             .addAction(act(android.R.drawable.ic_media_next, "Siguiente", "next", 6))
-            .addAction(act(R.drawable.ic_dislike, "No me gusta", "dislike", 7))
+            .addAction(act(if (liked()) R.drawable.ic_like else R.drawable.ic_like_outline, "Me gusta", "like", 7))
             .addAction(act(R.drawable.ic_stop, "Detener", "close", 2))
             .setStyle(Notification.MediaStyle().setMediaSession(ms.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
