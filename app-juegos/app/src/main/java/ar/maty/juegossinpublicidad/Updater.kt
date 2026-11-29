@@ -22,6 +22,7 @@ object Updater {
         repeat(5) {  // sigue redirecciones de GitHub a mano
             val c = u.openConnection() as HttpURLConnection
             c.instanceFollowRedirects = false
+            c.useCaches = false
             c.connectTimeout = 10000; c.readTimeout = 30000
             val code = c.responseCode
             if (code in 300..399) { u = URL(u, c.getHeaderField("Location")); c.disconnect() } else return c
@@ -47,7 +48,6 @@ object Updater {
         Thread {
             try {
                 val c = open(VERSION_URL + "?t=" + now)   // evita respuestas guardadas en caché
-                c.useCaches = false
                 val latest = c.inputStream.bufferedReader().readText().trim().toLong()
                 c.disconnect()
                 a.runOnUiThread {
@@ -55,7 +55,8 @@ object Updater {
                     else if (manual) AlertDialog.Builder(a).setMessage("✓ Ya tenés la última versión (${versionName(a)}).")
                         .setPositiveButton("OK", null).show()
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.e("Buscar actualización falló", e)
                 if (manual) a.runOnUiThread {
                     AlertDialog.Builder(a).setMessage("No se pudo buscar actualizaciones. Revisá la conexión.")
                         .setPositiveButton("OK", null).show()
@@ -83,7 +84,7 @@ object Updater {
                 c.inputStream.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
                 c.disconnect()
                 f.length() > 100_000
-            } catch (_: Exception) { false }
+            } catch (e: Exception) { AppLog.e("Descarga de actualización falló", e); false }
             a.runOnUiThread {
                 dlg.dismiss()
                 if (!ok) {
