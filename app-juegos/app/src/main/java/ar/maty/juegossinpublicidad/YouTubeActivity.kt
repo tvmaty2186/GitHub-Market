@@ -193,6 +193,7 @@ class YouTubeActivity : Activity() {
             override fun onLocationChange(session: GeckoSession, url: String?,
                 perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, hasUserGesture: Boolean) {
                 Gecko.currentUrl = url
+                AppLog.i("Dirección: ${url?.take(120)}")
                 Music.idFromUrl(url)?.let { onTrack(it) }
             }
         }
@@ -235,7 +236,9 @@ class YouTubeActivity : Activity() {
                             Gecko.port = port; AppLog.i("Ayudante conectado a la página")
                             port.setDelegate(object : WebExtension.PortDelegate {
                                 override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                                    AppLog.i("Mensaje de la página: ${message.javaClass.simpleName} $message")
                                     val id = (message as? JSONObject)?.optString("id")
+                                        ?: (message as? Map<*, *>)?.get("id")?.toString()
                                     if (!id.isNullOrEmpty()) runOnUiThread { onTrack(id) }
                                 }
                             })

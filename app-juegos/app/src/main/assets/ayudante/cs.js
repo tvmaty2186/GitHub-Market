@@ -21,7 +21,7 @@
         let id = new URL(location.href).searchParams.get("v");
         const a = document.querySelector("a.ytp-title-link[href*='v=']");
         if (a) id = new URL(a.href, location.href).searchParams.get("v") || id;
-        if (id && id !== last) { last = id; port.postMessage({ id: id }); }
+        if (id && id !== last) { last = id; console.log("[Ayudante] sonando " + id); port.postMessage({ id: id }); }
       } catch (e) {}
     };
     setInterval(report, 1500);
