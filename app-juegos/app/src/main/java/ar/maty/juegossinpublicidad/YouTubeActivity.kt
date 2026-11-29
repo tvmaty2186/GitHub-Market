@@ -107,6 +107,13 @@ object Gecko {
 class YouTubeActivity : Activity() {
 
     private lateinit var gecko: GeckoView
+    private lateinit var bar: android.view.View
+
+    /** Va a la galería sin cortar el video. */
+    private fun minimize() {
+        AppLog.i("Minimizar (video sigue: ${Gecko.playing})")
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+    }
     private lateinit var loading: TextView
     private var canGoBack = false
     private var fullScreen = false
@@ -114,7 +121,29 @@ class YouTubeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.BLACK
+        val d = resources.displayMetrics.density
+        val outer = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK)
+        }
+        // barra de arriba: minimizar el video y volver a la galería (sigue sonando de fondo)
+        bar = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#141414"))
+            setPadding((8 * d).toInt(), 0, (8 * d).toInt(), 0)
+            addView(TextView(this@YouTubeActivity).apply {
+                text = "⌄  Minimizar · Mis juegos"
+                setTextColor(Color.WHITE); textSize = 16f
+                setPadding((10 * d).toInt(), (10 * d).toInt(), (14 * d).toInt(), (10 * d).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 20 * d; setColor(Color.parseColor("#2A2A2A"))
+                }
+                setOnClickListener { minimize() }
+            })
+        }
+        outer.addView(bar, android.widget.LinearLayout.LayoutParams(-1, (52 * d).toInt()))
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        outer.addView(root, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
         gecko = GeckoView(this)
         root.addView(gecko, FrameLayout.LayoutParams(-1, -1))
         loading = TextView(this).apply {
@@ -122,7 +151,7 @@ class YouTubeActivity : Activity() {
             setTextColor(Color.WHITE); textSize = 17f; gravity = Gravity.CENTER
         }
         root.addView(loading, FrameLayout.LayoutParams(-1, -1))
-        setContentView(root)
+        setContentView(outer)
 
         val rt = Gecko.runtime(this)
         val firstTime = Gecko.session == null
@@ -174,6 +203,7 @@ class YouTubeActivity : Activity() {
 
     private fun setFull(on: Boolean) {
         fullScreen = on
+        bar.visibility = if (on) View.GONE else View.VISIBLE
         if (Build.VERSION.SDK_INT >= 30) {
             window.insetsController?.let {
                 if (on) {
@@ -194,10 +224,7 @@ class YouTubeActivity : Activity() {
             // con un video sonando, Atrás NO navega (eso cortaba el video): vuelve a la galería
             canGoBack && !Gecko.playing -> s?.goBack()
             // volver a la galería SIN cortar el video: sigue sonando de fondo mientras se elige un juego
-            else -> {
-                AppLog.i("Volver a la galería (video sigue: ${Gecko.playing})")
-                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-            }
+            else -> minimize()
         }
     }
 
