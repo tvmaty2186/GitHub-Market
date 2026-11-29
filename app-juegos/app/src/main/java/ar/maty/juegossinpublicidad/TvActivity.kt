@@ -216,12 +216,7 @@ class TvActivity : Activity() {
         grow(this)
         setOnClickListener { onClick() }
         setOnLongClickListener {
-            if (video) android.app.AlertDialog.Builder(this@TvActivity).setTitle(t.title)
-                .setItems(arrayOf("Bloquear este video")) { _, _ ->
-                    Music.blockVideo(this@TvActivity, t)
-                    Toast.makeText(this@TvActivity, "Video bloqueado", Toast.LENGTH_SHORT).show(); refresh()
-                }.show()
-            else Music.menu(this@TvActivity, t) { refresh() }
+            if (!video) Music.menu(this@TvActivity, t) { refresh() }
             true
         }
     }

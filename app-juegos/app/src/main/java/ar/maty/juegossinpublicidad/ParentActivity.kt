@@ -231,7 +231,6 @@ class ParentActivity : Activity() {
                 col.postDelayed({ render() }, 6000)
             },
             "Ver a qué se conectaron los juegos" to { showLog() },
-            "Videos bloqueados" to { blockedVideos() },
             "Reporte de errores" to { AppLog.show(this) },
         )
         AlertDialog.Builder(this).setTitle("Más opciones")

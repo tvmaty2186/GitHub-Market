@@ -11,6 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebExtension
 import android.media.session.PlaybackState as St
@@ -94,7 +95,7 @@ object Engine {
         Gecko.whenReady {
             main.post {
                 Gecko.helper?.let { h ->
-                    s.webExtensionController.setMessageDelegate(h, portDelegate { msg ->
+                    s.webExtensionController.setMessageDelegate(h, portDelegate(main = true) { msg ->
                         (msg.optString("id")).takeIf { it.isNotEmpty() }?.let { onTrack(app, it) }
                     }.also { }, "app")
                 }
@@ -129,9 +130,10 @@ object Engine {
                 GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW) else null
     }
 
-    private fun portDelegate(onMsg: (JSONObject) -> Unit) = object : WebExtension.MessageDelegate {
+    private fun portDelegate(main: Boolean = false, onMsg: (JSONObject) -> Unit) = object : WebExtension.MessageDelegate {
         override fun onConnect(port: WebExtension.Port) {
             if (Gecko.port == null) Gecko.port = port
+            if (main) { mainPort = port; if (mini) try { port.postMessage(JSONObject().put("mini", true)) } catch (_: Exception) {} }
             port.setDelegate(object : WebExtension.PortDelegate {
                 override fun onPortMessage(message: Any, port: WebExtension.Port) {
                     val o = message as? JSONObject ?: return
@@ -139,6 +141,28 @@ object Engine {
                 }
             })
         }
+    }
+
+    private var mainPort: WebExtension.Port? = null
+    private var mini = false
+    /** Qué pantalla muestra el video ahora (la de YouTube o la miniatura de la galería). */
+    private var holder: GeckoView? = null
+
+    /** Pone el video en esta vista. En miniatura, la página muestra solo el reproductor. */
+    fun attach(v: GeckoView, asMini: Boolean) {
+        val s = Gecko.session ?: return
+        if (holder !== v) {
+            holder?.let { try { it.releaseSession() } catch (_: Exception) {} }
+            try { v.setSession(s) } catch (e: Exception) { AppLog.e("No se pudo mostrar el video", e); return }
+            holder = v
+        }
+        if (mini != asMini) {
+            mini = asMini
+            try { mainPort?.postMessage(JSONObject().put("mini", asMini)) } catch (_: Exception) {}
+        }
+    }
+    fun detach(v: GeckoView) {
+        if (holder === v) { try { v.releaseSession() } catch (_: Exception) {}; holder = null }
     }
 
     /** Abre una dirección en el motor, haya o no pantalla de YouTube abierta. */
@@ -280,7 +304,6 @@ object MediaHub {
              .addCustomAction(St.CustomAction.Builder("dislike", "No me gusta", R.drawable.ic_dislike).build())
         } else {
             b.addCustomAction(St.CustomAction.Builder("stop", "Detener", R.drawable.ic_stop).build())
-             .addCustomAction(St.CustomAction.Builder("block", "Bloquear video", R.drawable.ic_block).build())
         }
         s.setPlaybackState(b.build())
     }

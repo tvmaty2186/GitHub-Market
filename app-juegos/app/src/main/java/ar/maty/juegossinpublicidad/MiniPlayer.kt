@@ -36,7 +36,6 @@ class MiniPlayer(
     private lateinit var artistTv: TextView
     private lateinit var likeBtn: ImageView
     private val musicOnly = ArrayList<View>()
-    private lateinit var blockBtn: ImageView
     private var dragging = false
 
     private fun openVideo() = a.startActivity(Intent(a, YouTubeActivity::class.java))
@@ -123,10 +122,7 @@ class MiniPlayer(
         }
         musicOnly += iconBtn(R.drawable.ic_playlist_add) { cur()?.let { Music.pickList(a, it) { onChanged() } } }
         musicOnly += iconBtn(R.drawable.ic_more) { cur()?.let { t -> Music.menu(a, t, extraMenu) { onChanged() } } }
-        // videos de YouTube: solo bloquear
-        blockBtn = iconBtn(R.drawable.ic_block) {
-            if (Music.blockCurrentVideo(a)) { Toast.makeText(a, "Video bloqueado. No va a volver a aparecer.", Toast.LENGTH_SHORT).show(); onChanged() }
-        }
+
         box.addView(extra, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(6) })
 
         card.addView(box, FrameLayout.LayoutParams(-1, -2))
@@ -143,7 +139,6 @@ class MiniPlayer(
         Gecko.art?.let { if (artIv.tag !== it) { artIv.setImageBitmap(it); artIv.tag = it } }
         val m = Music.isMusic()
         musicOnly.forEach { it.visibility = if (m) View.VISIBLE else View.GONE }
-        blockBtn.visibility = if (m) View.GONE else View.VISIBLE
         val c = Music.current()
         val liked = c != null && Music.isFavorite(a, c.id)
         likeBtn.background = round(if (liked) Color.parseColor("#FF0033") else Color.parseColor("#40FFFFFF"), 24)

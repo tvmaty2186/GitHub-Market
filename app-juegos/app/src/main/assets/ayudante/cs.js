@@ -29,7 +29,22 @@
   // Avisa a la app qué tema/video está sonando (aunque la dirección de la página no cambie).
   try {
     const port = browser.runtime.connectNative("app");
-    port.onMessage.addListener(() => {});
+    // Modo miniatura (el video chiquito en la galería): solo el reproductor, ocupando todo.
+    try {
+      const st = document.createElement("style");
+      st.textContent =
+        "html.jsp-mini,html.jsp-mini body{overflow:hidden!important;background:#000!important}" +
+        "html.jsp-mini ytm-mobile-topbar-renderer,html.jsp-mini header,html.jsp-mini ytm-pivot-bar-renderer{display:none!important}" +
+        "html.jsp-mini #player-container-id,html.jsp-mini #player-control-container,html.jsp-mini .player-container,html.jsp-mini #player,html.jsp-mini #movie_player{" +
+        "position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;max-height:none!important;" +
+        "padding:0!important;margin:0!important;z-index:2147483646!important}" +
+        "html.jsp-mini .html5-video-container,html.jsp-mini video{width:100vw!important;height:100vh!important;left:0!important;top:0!important}" +
+        "html.jsp-mini video{object-fit:contain!important;background:#000!important}";
+      (document.head || document.documentElement).appendChild(st);
+    } catch (e) {}
+    port.onMessage.addListener((m) => {
+      try { if (m && typeof m.mini === "boolean") document.documentElement.classList.toggle("jsp-mini", m.mini); } catch (e) {}
+    });
     let last = "";
     const report = () => {
       try {

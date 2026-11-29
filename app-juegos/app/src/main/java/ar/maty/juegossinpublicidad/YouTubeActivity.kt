@@ -140,6 +140,7 @@ object Gecko {
 /** YouTube sin anuncios, dentro de la app. */
 class YouTubeActivity : Activity() {
 
+    companion object { @Volatile var inPip = false }
     private lateinit var gecko: GeckoView
     private lateinit var bar: android.view.View
 
@@ -210,7 +211,7 @@ class YouTubeActivity : Activity() {
 
         val firstTime = Gecko.session == null
         val s = Engine.session(this)
-        gecko.setSession(s)
+        Engine.attach(gecko, false)
         Engine.onFullScreen = { AppLog.i("Pantalla completa: $it"); setFull(it) }
 
         Gecko.whenReady {
@@ -315,9 +316,15 @@ class YouTubeActivity : Activity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
         AppLog.i("Ventanita: $isInPictureInPictureMode, vista=${gecko.width}x${gecko.height}")
         gecko.postDelayed({ AppLog.i("Ventanita +1s: vista=${gecko.width}x${gecko.height}, reproduciendo=${Gecko.playing}") }, 1000)
         Gecko.session?.setActive(true)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Engine.attach(gecko, false)   // si la galería lo tenía en miniatura, vuelve acá
     }
 
     override fun onPause() {
@@ -332,7 +339,7 @@ class YouTubeActivity : Activity() {
 
     override fun onDestroy() {
         Engine.onFullScreen = null
-        gecko.releaseSession()
+        Engine.detach(gecko)
         if (!Gecko.playing) PlayerService.stop(this)
         super.onDestroy()
     }
@@ -442,8 +449,7 @@ class PlayerService : Service() {
             .addAction(if (Gecko.playing) act(android.R.drawable.ic_media_pause, "Pausar", "toggle", 1)
                        else act(android.R.drawable.ic_media_play, "Reproducir", "toggle", 1))
             .addAction(act(android.R.drawable.ic_media_next, "Siguiente", "next", 6))
-            .addAction(if (Music.isMusic()) act(if (liked()) R.drawable.ic_like else R.drawable.ic_like_outline, "Me gusta", "like", 7)
-                       else act(R.drawable.ic_block, "Bloquear video", "block", 8))
+            .apply { if (Music.isMusic()) addAction(act(if (liked()) R.drawable.ic_like else R.drawable.ic_like_outline, "Me gusta", "like", 7)) }
             .addAction(act(R.drawable.ic_stop, "Detener", "close", 2))
             .setStyle(Notification.MediaStyle().setMediaSession(ms.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
