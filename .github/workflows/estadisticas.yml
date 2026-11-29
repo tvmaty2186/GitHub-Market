@@ -1,0 +1,56 @@
+name: Estadisticas Juegos sin publicidad
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [juegos-sin-publicidad]
+    paths: ['.github/workflows/estadisticas.yml']
+  schedule:
+    - cron: '7 3 * * *'   # todos los días ~00:07 hora Argentina (solo corre si este archivo está en la rama principal)
+
+permissions:
+  contents: write
+
+jobs:
+  contar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: juegos-sin-publicidad
+      - name: Contar celulares activos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          R=${{ github.repository }}
+          if ! gh api repos/$R/releases/tags/contador >/dev/null 2>&1; then
+            echo ok > ping.txt
+            gh release create contador ping.txt --title "Contador anónimo (no borrar)" \
+              --notes "Cada celular con Juegos sin publicidad baja este archivo una vez por día. No se envía ningún dato." \
+              --latest=false
+          fi
+          N=$(gh api repos/$R/releases/tags/contador -q '.assets[]|select(.name=="ping.txt")|.download_count')
+          mkdir -p estadisticas
+          F=estadisticas/usuarios.csv
+          [ -f $F ] || echo "fecha,total_acumulado,celulares_del_dia" > $F
+          PREV=$(tail -1 $F | cut -d, -f2); [[ "$PREV" =~ ^[0-9]+$ ]] || PREV=$N
+          HOY=$(TZ=America/Argentina/Buenos_Aires date +%F)
+          grep -q "^$HOY," $F && sed -i "/^$HOY,/d" $F && PREV=$(tail -1 $F | cut -d, -f2) && { [[ "$PREV" =~ ^[0-9]+$ ]] || PREV=$N; }
+          echo "$HOY,$N,$((N-PREV))" >> $F
+          {
+            echo "# 📊 Juegos sin publicidad — uso"
+            echo
+            echo "Cada celular cuenta **una vez por día** que abre la app. Actualizado: $(TZ=America/Argentina/Buenos_Aires date '+%d/%m/%Y %H:%M')"
+            echo
+            echo "**Total de aperturas-día acumuladas:** $N"
+            echo
+            echo "| Fecha | Celulares activos ese día |"
+            echo "|---|---|"
+            tail -n +2 $F | tail -30 | tac | awk -F, '{print "| "$1" | "$3" |"}'
+          } > estadisticas/README.md
+          git config user.name "estadisticas-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add estadisticas
+          git commit -m "Estadísticas $HOY" || exit 0
+          git push

@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Updater.check(this)
+        Updater.ping(this)
         render()
         autoStart()
         ticker.removeCallbacks(tick)

@@ -211,7 +211,8 @@ class ParentActivity : Activity() {
         col.addView(footer())
     }
 
-    private fun footer() = note("Versión " + Updater.versionName(this))
+    private fun footer() = note("Versión " + Updater.versionName(this) +
+        "\nLa app cuenta cuántos celulares la usan, de forma anónima (no se envía ningún dato tuyo).")
 
     private fun addRow(a: App, isSel: Boolean) {
         val row = LinearLayout(this).apply {

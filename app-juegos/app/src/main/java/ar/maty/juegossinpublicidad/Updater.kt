@@ -100,6 +100,20 @@ object Updater {
         }.start()
     }
 
+    /** Contador anónimo: una descarga por día de un archivo fijo. No manda ningún dato del celular. */
+    fun ping(a: Activity) {
+        val prefs = a.getSharedPreferences("cfg", android.content.Context.MODE_PRIVATE)
+        val hoy = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        if (prefs.getString("pingDia", "") == hoy) return
+        Thread {
+            try {
+                val c = open("https://github.com/tvmaty2186/GitHub-Market/releases/download/contador/ping.txt")
+                if (c.responseCode == 200) { c.inputStream.use { it.readBytes() }; prefs.edit().putString("pingDia", hoy).apply() }
+                c.disconnect()
+            } catch (_: Exception) { }
+        }.start()
+    }
+
     fun share(a: Activity) {
         val text = "Te paso \"Juegos sin publicidad\": una app gratis para jugar sin anuncios. Bloquea la publicidad " +
             "de los juegos (incluida la de adultos y apuestas). WhatsApp y las llamadas siguen andando normal.\n\n" +
