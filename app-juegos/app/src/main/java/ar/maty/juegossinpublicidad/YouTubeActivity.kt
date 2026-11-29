@@ -187,7 +187,21 @@ class YouTubeActivity : Activity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        val s = Gecko.session
+        // que el motor siga activo, con foco y redibuje al tamaño de la ventanita
+        s?.setActive(true)
+        s?.setFocused(true)
         try { Gecko.port?.postMessage(JSONObject().put("pip", isInPictureInPictureMode)) } catch (_: Exception) {}
+        gecko.requestLayout()
+        if (isInPictureInPictureMode) {
+            gecko.postDelayed({ Gecko.media?.play(); gecko.requestLayout(); gecko.invalidate() }, 500)
+            gecko.postDelayed({ Gecko.media?.play() }, 1500)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Gecko.session?.setActive(true)
     }
 
     override fun onStop() {

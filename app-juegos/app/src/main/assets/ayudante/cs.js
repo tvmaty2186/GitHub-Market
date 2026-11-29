@@ -15,8 +15,17 @@
 
   // 2) Modo ventanita: solo el video, ocupando todo.
   let style = null;
+  function keepPlaying() {
+    let n = 0;
+    const t = setInterval(() => {
+      const v = document.querySelector("video");
+      if (v && v.paused) v.play().catch(() => {});
+      if (++n >= 8) clearInterval(t);
+    }, 300);
+  }
   function pip(on) {
     if (on) {
+      keepPlaying();
       if (!style) {
         style = document.createElement("style");
         style.textContent =
