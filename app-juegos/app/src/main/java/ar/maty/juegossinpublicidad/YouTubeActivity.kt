@@ -50,6 +50,12 @@ object Gecko {
     var art: android.graphics.Bitmap? = null
     var durationMs = 0L
     var positionMs = 0L
+    var positionAt = 0L
+    /** Posición actual estimada (el motor avisa la posición solo cuando cambia algo). */
+    fun currentMs(): Long {
+        val extra = if (playing) ((android.os.SystemClock.elapsedRealtime() - positionAt) * rate).toLong() else 0L
+        return (positionMs + extra).coerceIn(0L, if (durationMs > 0) durationMs else Long.MAX_VALUE)
+    }
     var rate = 1f
 
     private var ready = false
@@ -167,9 +173,11 @@ class YouTubeActivity : Activity() {
         s.mediaSessionDelegate = object : MediaSession.Delegate {
             override fun onActivated(session: GeckoSession, mediaSession: MediaSession) { Gecko.media = mediaSession }
             override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
+                Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = android.os.SystemClock.elapsedRealtime()
                 Gecko.media = mediaSession; Gecko.playing = true; AppLog.i("Video: reproduciendo"); PlayerService.show(this@YouTubeActivity)
             }
             override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
+                Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = android.os.SystemClock.elapsedRealtime()
                 Gecko.playing = false; AppLog.i("Video: pausa"); PlayerService.refresh(this@YouTubeActivity)
             }
             override fun onMetadata(session: GeckoSession, mediaSession: MediaSession, meta: MediaSession.Metadata) {
@@ -180,6 +188,7 @@ class YouTubeActivity : Activity() {
             override fun onPositionState(session: GeckoSession, mediaSession: MediaSession, state: MediaSession.PositionState) {
                 Gecko.durationMs = (state.duration * 1000).toLong()
                 Gecko.positionMs = (state.position * 1000).toLong()
+                Gecko.positionAt = android.os.SystemClock.elapsedRealtime()
                 Gecko.rate = state.playbackRate.toFloat()
                 PlayerService.update(full = false)
             }

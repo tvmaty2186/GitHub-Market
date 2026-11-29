@@ -42,6 +42,8 @@ class MainActivity : Activity() {
         Updater.check(this)
         render()
         autoStart()
+        ticker.removeCallbacks(tick)
+        ticker.post(tick)
     }
 
     private var askedVpn = false
@@ -68,6 +70,7 @@ class MainActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
+        seek = null
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(TextView(this).apply {
             text = "Mis juegos"
@@ -102,15 +105,16 @@ class MainActivity : Activity() {
             } catch (_: Exception) { null }
         }.sortedBy { it.second.lowercase() }
 
-        col.addView(TextView(this).apply {
-            text = if (Gecko.playing) "🔊   YouTube sonando — tocá para volver" else "▶   YouTube sin anuncios"
+        if (Gecko.media != null && Gecko.title != null) addMiniPlayer()
+        else col.addView(TextView(this).apply {
+            text = "▶   YouTube sin anuncios"
             textSize = 20f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             background = round(Color.parseColor("#E53935"))
             setPadding(dp(16), dp(18), dp(16), dp(18))
-            setOnClickListener { startActivity(Intent(this@MainActivity, YouTubeActivity::class.java)) }
+            setOnClickListener { openYouTube() }
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
 
         if (games.isEmpty()) {
@@ -165,6 +169,109 @@ class MainActivity : Activity() {
         if (BlockerVpnService.running)
             startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_STOP))
         @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    // ---------- mini reproductor de YouTube en la galería ----------
+
+    private var seek: android.widget.SeekBar? = null
+    private var timeTv: TextView? = null
+    private var playBtn: ImageView? = null
+    private var artIv: ImageView? = null
+    private var titleTv: TextView? = null
+    private var artistTv: TextView? = null
+    private var dragging = false
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() { updateMiniPlayer(); ticker.postDelayed(this, 1000) }
+    }
+
+    private fun openYouTube() = startActivity(Intent(this, YouTubeActivity::class.java))
+
+    private fun fmt(ms: Long): String { val t = ms / 1000; return "%d:%02d".format(t / 60, t % 60) }
+
+    private fun addMiniPlayer() {
+        val card = android.widget.FrameLayout(this).apply {
+            background = round(Color.parseColor("#2B1B1B"))
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
+        }
+        artIv = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        card.addView(artIv, android.widget.FrameLayout.LayoutParams(-1, -1))
+        card.addView(View(this).apply { setBackgroundColor(Color.parseColor("#A6000000")) }, android.widget.FrameLayout.LayoutParams(-1, -1))
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(10))
+        }
+        box.addView(TextView(this).apply {
+            text = "▶  YouTube sin anuncios · tocá para abrir"
+            textSize = 13f; setTextColor(Color.parseColor("#FFB3B3"))
+        })
+        titleTv = TextView(this).apply {
+            textSize = 18f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE)
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(6), 0, 0)
+        }
+        box.addView(titleTv)
+        artistTv = TextView(this).apply { textSize = 14f; setTextColor(Color.parseColor("#DDDDDD")); maxLines = 1 }
+        box.addView(artistTv)
+
+        seek = android.widget.SeekBar(this).apply {
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+            thumbTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#FF0033"))
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#80FFFFFF"))
+            setPadding(dp(4), dp(14), dp(4), dp(4))
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, fromUser: Boolean) {
+                    if (fromUser) timeTv?.text = fmt(p * 1000L) + "  /  " + fmt(Gecko.durationMs)
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar) { dragging = true }
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar) {
+                    dragging = false
+                    Gecko.media?.seekTo(sb.progress.toDouble(), false)
+                    Gecko.positionMs = sb.progress * 1000L
+                    Gecko.positionAt = android.os.SystemClock.elapsedRealtime()
+                }
+            })
+        }
+        box.addView(seek, LinearLayout.LayoutParams(-1, -2))
+        timeTv = TextView(this).apply { textSize = 12f; setTextColor(Color.parseColor("#DDDDDD")); setPadding(dp(4), 0, 0, 0) }
+        box.addView(timeTv)
+
+        val ctrls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        fun ctl(icon: Int, size: Int, onClick: () -> Unit) = ImageView(this).apply {
+            setImageResource(icon); setColorFilter(Color.WHITE)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { onClick(); ticker.postDelayed({ updateMiniPlayer() }, 300) }
+        }.also { ctrls.addView(it, LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginStart = dp(12); marginEnd = dp(12) }) }
+        ctl(android.R.drawable.ic_media_previous, 52) { Gecko.media?.previousTrack() }
+        playBtn = ctl(android.R.drawable.ic_media_pause, 64) { Gecko.media?.let { if (Gecko.playing) it.pause() else it.play() } }
+        ctl(android.R.drawable.ic_media_next, 52) { Gecko.media?.nextTrack() }
+        box.addView(ctrls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+
+        card.addView(box, android.widget.FrameLayout.LayoutParams(-1, -2))
+        card.setOnClickListener { openYouTube() }
+        titleTv?.setOnClickListener { openYouTube() }
+        col.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
+        updateMiniPlayer()
+    }
+
+    private fun updateMiniPlayer() {
+        val sb = seek ?: return
+        titleTv?.text = Gecko.title ?: "YouTube sin anuncios"
+        artistTv?.text = Gecko.artist ?: ""
+        Gecko.art?.let { if (artIv?.tag !== it) { artIv?.setImageBitmap(it); artIv?.tag = it } }
+        playBtn?.setImageResource(if (Gecko.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
+        val dur = Gecko.durationMs
+        if (!dragging) {
+            sb.max = (dur / 1000).toInt().coerceAtLeast(1)
+            sb.progress = (Gecko.currentMs() / 1000).toInt()
+            timeTv?.text = fmt(Gecko.currentMs()) + "  /  " + fmt(dur)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        ticker.removeCallbacks(tick)
     }
 
     private fun play(pkg: String) {
