@@ -78,6 +78,28 @@ object Gecko {
 
     fun whenReady(cb: () -> Unit) { if (ready) cb() else waiting.add(cb) }
 
+    /** Botón "Actualizar bloqueador de YouTube ahora". cb recibe el mensaje para mostrar. */
+    fun updateBlocker(c: Context, cb: (String) -> Unit) {
+        val ctl = runtime(c).webExtensionController
+        whenReady {
+            ctl.list().accept({ list ->
+                val ub = list?.firstOrNull { it.id == UBLOCK_ID }
+                if (ub == null) {
+                    ctl.install(UBLOCK_URL).accept({ e -> cb("✓ Bloqueador instalado (versión ${e?.metaData?.version}).") },
+                        { cb("No se pudo instalar el bloqueador. Revisá la conexión.") })
+                } else {
+                    val antes = ub.metaData.version
+                    ctl.update(ub).accept({ e ->
+                        AppLog.i("uBlock actualizado: $antes → ${e?.metaData?.version}")
+                        c.getSharedPreferences("cfg", Context.MODE_PRIVATE).edit().putLong("ubUpd", System.currentTimeMillis()).apply()
+                        cb(if (e == null || e.metaData.version == antes) "✓ El bloqueador ya está al día (versión $antes).\nLas listas de filtros se actualizan solas cada pocos días."
+                           else "✓ Bloqueador actualizado: $antes → ${e.metaData.version}.")
+                    }, { e -> AppLog.e("Actualizar uBlock falló", e); cb("No se pudo actualizar. Revisá la conexión.") })
+                }
+            }, { cb("No se pudo revisar el bloqueador.") })
+        }
+    }
+
     private fun setup(c: Context, rt: GeckoRuntime) {
         val ctl = rt.webExtensionController
         ctl.promptDelegate = object : WebExtensionController.PromptDelegate {
@@ -99,8 +121,8 @@ object Gecko {
             } else {
                 AppLog.i("uBlock ya instalado: ${ub.metaData.version}")
                 done()
-                val week = 7L * 24 * 3600 * 1000
-                if (System.currentTimeMillis() - prefs.getLong("ubUpd", 0) > week) {
+                val day = 24L * 3600 * 1000   // uBlock se revisa todos los días
+                if (System.currentTimeMillis() - prefs.getLong("ubUpd", 0) > day) {
                     prefs.edit().putLong("ubUpd", System.currentTimeMillis()).apply()
                     ctl.update(ub)
                 }

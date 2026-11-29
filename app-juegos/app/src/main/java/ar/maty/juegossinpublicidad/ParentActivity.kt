@@ -195,6 +195,12 @@ class ParentActivity : Activity() {
         col.addView(title("Herramientas"))
         addFull(btn("📤  Compartir", filled = true) { Updater.share(this) })
         addFull(btn("🔄  Buscar actualizaciones") { Updater.check(this, manual = true) })
+        addFull(btn("🛡  Actualizar bloqueador de YouTube ahora") {
+            Toast.makeText(this, "Revisando el bloqueador…", Toast.LENGTH_SHORT).show()
+            Gecko.updateBlocker(applicationContext) { msg ->
+                runOnUiThread { AlertDialog.Builder(this).setMessage(msg).setPositiveButton("OK", null).show() }
+            }
+        })
         addFull(btn("🐞  Reporte de errores") { AppLog.show(this) })
         addFull(btn("Ver a qué se conectaron los juegos") { showLog() })
         // Limpieza de caché en stand-by: cleanClicked() sigue en el código, sin botón por ahora.
