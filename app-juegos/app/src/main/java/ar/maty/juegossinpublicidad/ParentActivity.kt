@@ -274,7 +274,8 @@ class ParentActivity : Activity() {
     private fun loadApps(): List<App> {
         val pm = packageManager
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return pm.queryIntentActivities(main, 0)
+        val tele = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+        return (pm.queryIntentActivities(main, 0) + pm.queryIntentActivities(tele, 0))
             .map { it.activityInfo.applicationInfo }
             .distinctBy { it.packageName }
             .filter { it.packageName != packageName }

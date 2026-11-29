@@ -23,6 +23,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         AppLog.install(this)
+        if (Tv.on) Tv.install(this)
     }
 }
 

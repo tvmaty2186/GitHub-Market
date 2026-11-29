@@ -2,14 +2,19 @@ plugins {
     id("com.android.application")
 }
 
+val tv = project.findProperty("tv") == "true"
+
 android {
+    buildFeatures { buildConfig = true }
     namespace = "ar.maty.juegossinpublicidad"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
-        ndk { abiFilters += setOf("arm64-v8a") }
+        // Versión para tele (-Ptv=true): 32 bits, que es lo que usan casi todos los televisores.
+        ndk { abiFilters += setOf(if (tv) "armeabi-v7a" else "arm64-v8a") }
+        buildConfigField("boolean", "TV", tv.toString())
         applicationId = "ar.maty.juegossinpublicidad"
         minSdk = 26
         targetSdk = 34
@@ -51,7 +56,7 @@ android {
 }
 
 dependencies {
-    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:161.0.20261118180411")
+    implementation("org.mozilla.geckoview:geckoview-" + (if (tv) "armeabi-v7a" else "arm64-v8a") + ":161.0.20261118180411")
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     implementation("org.conscrypt:conscrypt-android:2.5.3")
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")

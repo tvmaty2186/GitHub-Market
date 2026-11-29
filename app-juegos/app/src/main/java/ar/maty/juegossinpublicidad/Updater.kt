@@ -12,7 +12,7 @@ import java.net.URL
 /** Busca versión nueva en GitHub al abrir la app y ofrece descargarla e instalarla. */
 object Updater {
     private const val BASE = "https://github.com/tvmaty2186/GitHub-Market/releases/download/apk-juegos/"
-    const val APK_URL = BASE + "JuegosSinPublicidad.apk"
+    val APK_URL = BASE + (if (BuildConfig.TV) "JuegosSinPublicidad-TV.apk" else "JuegosSinPublicidad.apk")
     private const val VERSION_URL = BASE + "version.txt"
 
     @Volatile private var lastCheck = 0L

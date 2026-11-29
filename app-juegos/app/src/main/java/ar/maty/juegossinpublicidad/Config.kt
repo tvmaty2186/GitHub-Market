@@ -63,7 +63,12 @@ object Config {
     fun openUsageSettings(c: Context) {
         val i = Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)
         try { c.startActivity(Intent(i).setData(android.net.Uri.parse("package:" + c.packageName))) }
-        catch (_: Exception) { c.startActivity(i) }
+        catch (_: Exception) {
+            try { c.startActivity(i) }
+            catch (_: Exception) {
+                android.widget.Toast.makeText(c, "Este equipo no tiene la pantalla de \"acceso a uso\". La protección igual funciona mientras uses los juegos.", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     /** Avisa al servicio que cambió la configuración. */

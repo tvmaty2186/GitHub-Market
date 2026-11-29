@@ -132,7 +132,7 @@ class MainActivity : Activity() {
             setOnClickListener { onClick() }
         }.also { split.addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5); marginEnd = dp(5) }) }
         half(R.drawable.ic_play_white, "YouTube") {
-            if (Gecko.currentUrl?.contains("music.youtube") == true || Gecko.session == null) Music.open(this, "https://m.youtube.com/")
+            if (Gecko.currentUrl?.contains("music.youtube") == true || Gecko.session == null) Music.open(this, Tv.ytHome())
             else openYouTube()
         }
         half(R.drawable.ic_note_white, "YouTube Music") {
@@ -249,7 +249,7 @@ class MainActivity : Activity() {
     }
 
     private fun launch(pkg: String) {
-        val i = packageManager.getLaunchIntentForPackage(pkg)
+        val i = packageManager.getLaunchIntentForPackage(pkg) ?: packageManager.getLeanbackLaunchIntentForPackage(pkg)
         if (i == null) Toast.makeText(this, "No se pudo abrir el juego", Toast.LENGTH_SHORT).show()
         else startActivity(i)
     }

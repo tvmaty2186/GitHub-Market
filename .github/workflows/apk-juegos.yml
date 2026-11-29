@@ -37,17 +37,24 @@ jobs:
       - name: Renombrar
         run: cp app/build/outputs/apk/release/app-release.apk JuegosSinPublicidad.apk
 
+      - name: Compilar versión para TV
+        run: |
+          gradle assembleRelease --no-daemon -Pvc=$(cat version.txt) -Ptv=true
+          cp app/build/outputs/apk/release/app-release.apk JuegosSinPublicidad-TV.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: JuegosSinPublicidad
-          path: app-juegos/JuegosSinPublicidad.apk
+          path: |
+            app-juegos/JuegosSinPublicidad.apk
+            app-juegos/JuegosSinPublicidad-TV.apk
 
       - name: Publicar para descargar
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete apk-juegos --yes --cleanup-tag || true
-          gh release create apk-juegos JuegosSinPublicidad.apk version.txt \
+          gh release create apk-juegos JuegosSinPublicidad.apk JuegosSinPublicidad-TV.apk version.txt \
             --title "Juegos sin publicidad" \
-            --notes "Descargá JuegosSinPublicidad.apk desde el celular e instalalo." \
+            --notes "Celular: JuegosSinPublicidad.apk. Televisor Android: JuegosSinPublicidad-TV.apk." \
             --target "${{ github.sha }}"

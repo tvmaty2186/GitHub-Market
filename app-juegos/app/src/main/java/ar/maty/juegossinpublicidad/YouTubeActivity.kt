@@ -191,8 +191,8 @@ class YouTubeActivity : Activity() {
             runOnUiThread {
                 loading.visibility = View.GONE
                 val url = intent?.getStringExtra("url")
-                if (!url.isNullOrEmpty()) s.loadUri(url)
-                else if (firstTime) s.loadUri("https://m.youtube.com")
+                if (!url.isNullOrEmpty()) { Tv.prep(s, url); s.loadUri(url) }
+                else if (firstTime) { Tv.prep(s, Tv.ytHome()); s.loadUri(Tv.ytHome()) }
             }
         }
     }

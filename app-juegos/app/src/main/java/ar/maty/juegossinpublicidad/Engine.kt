@@ -107,7 +107,7 @@ object Engine {
     /** Abre una dirección en el motor, haya o no pantalla de YouTube abierta. */
     fun load(c: Context, url: String) {
         val s = session(c)
-        Gecko.whenReady { main.post { AppLog.i("Cargar: ${url.take(100)}"); s.loadUri(url) } }
+        Gecko.whenReady { main.post { AppLog.i("Cargar: ${url.take(100)}"); Tv.prep(s, url); s.loadUri(url) } }
     }
 
     /** Llega el id del tema que suena: lo guarda y, si está bloqueado, pasa al siguiente. */
