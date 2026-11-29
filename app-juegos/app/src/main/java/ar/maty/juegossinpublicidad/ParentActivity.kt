@@ -159,7 +159,17 @@ class ParentActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
-        col.addView(title("Configuración", 28f))
+        // título + menú ⋮ con las opciones avanzadas
+        col.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(title("Configuración", 28f), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ImageView(this@ParentActivity).apply {
+                setImageResource(R.drawable.ic_more); setColorFilter(Config.BLUE)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                contentDescription = "Más opciones"
+                setOnClickListener { advancedMenu() }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        })
 
         // ----- encendido -----
         val on = BlockerVpnService.running
@@ -195,26 +205,32 @@ class ParentActivity : Activity() {
         col.addView(title("Herramientas"))
         addFull(btn("Compartir la app", filled = true) { Updater.share(this) })
         addFull(btn("Buscar actualizaciones") { Updater.check(this, manual = true) })
-        addFull(btn("Actualizar bloqueador de YouTube") {
-            Toast.makeText(this, "Revisando el bloqueador…", Toast.LENGTH_SHORT).show()
-            Gecko.updateBlocker(applicationContext) { msg ->
-                runOnUiThread { AlertDialog.Builder(this).setMessage(msg).setPositiveButton("OK", null).show() }
-            }
-        })
-        addFull(btn("Reporte de errores") { AppLog.show(this) })
-        addFull(btn("Ver a qué se conectaron los juegos") { showLog() })
-        // Limpieza de caché en stand-by: cleanClicked() sigue en el código, sin botón por ahora.
-        addFull(btn("Actualizar la lista de anuncios ahora") {
-            startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_UPDATE))
-            Toast.makeText(this, "Actualizando… tarda unos segundos", Toast.LENGTH_LONG).show()
-            col.postDelayed({ render() }, 6000)
-        })
-        addFull(btn(if (Config.usageGranted(this)) "La llavecita se apaga sola al dejar de jugar (activado)"
-                    else "Que la llavecita se apague sola al dejar de jugar") {
-            if (Config.usageGranted(this)) Toast.makeText(this, "Ya está activado", Toast.LENGTH_SHORT).show()
-            else Config.explainUsage(this)
-        })
         col.addView(footer())
+    }
+
+    /** Opciones avanzadas: las que un usuario común casi nunca usa. */
+    private fun advancedMenu() {
+        val items = listOf<Pair<String, () -> Unit>>(
+            "Actualizar bloqueador de YouTube" to {
+                Toast.makeText(this, "Revisando el bloqueador…", Toast.LENGTH_SHORT).show()
+                Gecko.updateBlocker(applicationContext) { msg ->
+                    runOnUiThread { AlertDialog.Builder(this).setMessage(msg).setPositiveButton("OK", null).show() }
+                }
+            },
+            "Actualizar la lista de anuncios ahora" to {
+                startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_UPDATE))
+                Toast.makeText(this, "Actualizando… tarda unos segundos", Toast.LENGTH_LONG).show()
+                col.postDelayed({ render() }, 6000)
+            },
+            "Ver a qué se conectaron los juegos" to { showLog() },
+            (if (Config.usageGranted(this)) "La llavecita se apaga sola (activado)" else "Que la llavecita se apague sola") to {
+                if (Config.usageGranted(this)) Toast.makeText(this, "Ya está activado", Toast.LENGTH_SHORT).show()
+                else Config.explainUsage(this)
+            },
+            "Reporte de errores" to { AppLog.show(this) },
+        )
+        AlertDialog.Builder(this).setTitle("Más opciones")
+            .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
     }
 
     private fun footer() = note("Versión " + Updater.versionName(this) +
