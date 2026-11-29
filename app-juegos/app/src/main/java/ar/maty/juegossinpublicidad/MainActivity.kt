@@ -118,6 +118,17 @@ class MainActivity : Activity() {
             setOnClickListener { openYouTube() }
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
 
+        col.addView(TextView(this).apply {
+            text = "🎵   Música: favoritos, listas y mixes"
+            textSize = 17f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = round(Color.parseColor("#6A3DE8"))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setOnClickListener { startActivity(Intent(this@MainActivity, MusicActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
+
         if (games.isEmpty()) {
             col.addView(TextView(this).apply {
                 text = "Todavía no hay juegos.\n\nMantené apretado el botón \"Configuración\" de abajo y elegí los juegos."
@@ -181,6 +192,7 @@ class MainActivity : Activity() {
     private var titleTv: TextView? = null
     private var artistTv: TextView? = null
     private var dragging = false
+    private var favChip: TextView? = null
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() { updateMiniPlayer(); ticker.postDelayed(this, 1000) }
@@ -249,6 +261,19 @@ class MainActivity : Activity() {
         ctl(android.R.drawable.ic_media_next, 52) { Gecko.media?.nextTrack() }
         ctl(R.drawable.ic_stop, 52) { PlayerService.stopPlayback(this@MainActivity); render() }
         box.addView(ctrls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        val extra = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        fun chip(t: String, onClick: () -> Unit) = TextView(this).apply {
+            text = t; textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = round(Color.parseColor("#40FFFFFF"), 18); setPadding(dp(14), dp(8), dp(14), dp(8))
+            setOnClickListener { onClick(); ticker.postDelayed({ updateMiniPlayer() }, 400) }
+        }.also { extra.addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6); marginEnd = dp(6) }) }
+        favChip = chip("☆ Favorito") {
+            Music.current()?.let { val on = Music.toggleFavorite(this, it); Toast.makeText(this, if (on) "Guardado en favoritos" else "Quitado de favoritos", Toast.LENGTH_SHORT).show() }
+        }
+        chip("👎 No me gusta") {
+            if (Music.dislikeCurrent(this)) Toast.makeText(this, "Bloqueado. No va a volver a sonar.", Toast.LENGTH_SHORT).show()
+        }
+        box.addView(extra, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(6) })
 
         card.addView(box, android.widget.FrameLayout.LayoutParams(-1, -2))
         card.setOnClickListener { openYouTube() }
@@ -262,6 +287,8 @@ class MainActivity : Activity() {
         titleTv?.text = Gecko.title ?: "YouTube sin anuncios"
         artistTv?.text = Gecko.artist ?: ""
         Gecko.art?.let { if (artIv?.tag !== it) { artIv?.setImageBitmap(it); artIv?.tag = it } }
+        val cur = Music.current()
+        favChip?.text = if (cur != null && Music.isFavorite(this, cur.id)) "★ Favorito" else "☆ Favorito"
         playBtn?.setImageResource(if (Gecko.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
         val dur = Gecko.durationMs
         if (!dragging) {

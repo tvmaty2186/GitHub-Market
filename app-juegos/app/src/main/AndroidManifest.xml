@@ -53,6 +53,10 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <activity
+            android:name=".MusicActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".ParentActivity"
             android:exported="false" />
 

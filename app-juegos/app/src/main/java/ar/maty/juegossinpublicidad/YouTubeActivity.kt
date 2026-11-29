@@ -46,6 +46,8 @@ object Gecko {
     @Volatile var playing = false
     var port: WebExtension.Port? = null
     var title: String? = null
+    var currentUrl: String? = null
+    var currentId: String? = null
     var artist: String? = null
     var art: android.graphics.Bitmap? = null
     var durationMs = 0L
@@ -188,6 +190,17 @@ class YouTubeActivity : Activity() {
 
         s.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) { this@YouTubeActivity.canGoBack = canGoBack }
+            override fun onLocationChange(session: GeckoSession, url: String?,
+                perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>, hasUserGesture: Boolean) {
+                Gecko.currentUrl = url
+                val id = Music.idFromUrl(url) ?: return
+                if (id == Gecko.currentId) return
+                Gecko.currentId = id
+                if (Music.isBlocked(this@YouTubeActivity, id)) {
+                    AppLog.i("Tema bloqueado, se saltea: $id")
+                    gecko.postDelayed({ Gecko.media?.nextTrack() }, 1500)
+                }
+            }
         }
         s.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { AppLog.i("Pantalla completa: $fullScreen"); setFull(fullScreen) }
@@ -227,7 +240,9 @@ class YouTubeActivity : Activity() {
                         override fun onConnect(port: WebExtension.Port) { Gecko.port = port; AppLog.i("Ayudante conectado a la página") }
                     }, "app")
                 }
-                if (firstTime) s.loadUri("https://m.youtube.com")
+                val url = intent?.getStringExtra("url")
+                if (!url.isNullOrEmpty()) s.loadUri(url)
+                else if (firstTime) s.loadUri("https://m.youtube.com")
             }
         }
     }
@@ -272,6 +287,13 @@ class YouTubeActivity : Activity() {
             getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("pipTip", true).apply()
             android.widget.Toast.makeText(this, "Sigue sonando de fondo. Para verlo en ventanita, poné el video en pantalla completa antes de salir.", android.widget.Toast.LENGTH_LONG).show()
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val url = intent.getStringExtra("url")
+        if (!url.isNullOrEmpty()) Gecko.whenReady { runOnUiThread { Gecko.session?.loadUri(url) } }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -338,7 +360,10 @@ class PlayerService : Service() {
                 override fun onSkipToPrevious() { Gecko.media?.previousTrack() }
                 override fun onSeekTo(pos: Long) { Gecko.media?.seekTo(pos / 1000.0, false) }
                 override fun onStop() { close() }
-                override fun onCustomAction(action: String, extras: Bundle?) { if (action == "stop") close() }
+                override fun onCustomAction(action: String, extras: Bundle?) {
+                    if (action == "stop") close()
+                    if (action == "dislike") Music.dislikeCurrent(this@PlayerService)
+                }
             })
             setSessionActivity(PendingIntent.getActivity(this@PlayerService, 3,
                 Intent(this@PlayerService, YouTubeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -354,6 +379,7 @@ class PlayerService : Service() {
             "next" -> Gecko.media?.nextTrack()
             "prev" -> Gecko.media?.previousTrack()
             "close" -> { close(); return START_NOT_STICKY }
+            "dislike" -> Music.dislikeCurrent(this)
         }
         running = true
         publishState()
@@ -384,6 +410,7 @@ class PlayerService : Service() {
                 St.ACTION_SKIP_TO_PREVIOUS or St.ACTION_SEEK_TO or St.ACTION_STOP)
             .setState(if (Gecko.playing) St.STATE_PLAYING else St.STATE_PAUSED, Gecko.positionMs,
                 if (Gecko.playing) Gecko.rate else 0f)
+            .addCustomAction(St.CustomAction.Builder("dislike", "No me gusta", R.drawable.ic_dislike).build())
             .addCustomAction(St.CustomAction.Builder("stop", "Detener", R.drawable.ic_stop).build())
             .build())
     }
@@ -412,6 +439,7 @@ class PlayerService : Service() {
             .addAction(if (Gecko.playing) act(android.R.drawable.ic_media_pause, "Pausar", "toggle", 1)
                        else act(android.R.drawable.ic_media_play, "Reproducir", "toggle", 1))
             .addAction(act(android.R.drawable.ic_media_next, "Siguiente", "next", 6))
+            .addAction(act(R.drawable.ic_dislike, "No me gusta", "dislike", 7))
             .addAction(act(R.drawable.ic_stop, "Detener", "close", 2))
             .setStyle(Notification.MediaStyle().setMediaSession(ms.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
