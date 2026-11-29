@@ -56,7 +56,7 @@ class WelcomeActivity : Activity() {
         col.removeAllViews()
         col.addView(ImageView(this).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(76), dp(76)))
         col.addView(tv("¡Bienvenido!", 32f, bold = true).apply { setPadding(0, dp(14), 0, dp(4)) })
-        col.addView(tv("En 3 pasos dejás todo listo para jugar y escuchar música sin publicidad.", 17f, Config.SOFT).apply { setPadding(0, 0, 0, dp(22)) })
+        col.addView(tv("En pocos pasos dejás todo listo para jugar y escuchar música sin publicidad.", 17f, Config.SOFT).apply { setPadding(0, 0, 0, dp(22)) })
 
         val games = Config.games(this).isNotEmpty()
         val vpn = VpnService.prepare(this) == null
@@ -84,6 +84,11 @@ class WelcomeActivity : Activity() {
                 })
                 addButton(button("Activar", true) { Config.openUsageSettings(this) })
             }
+        }
+
+        val auto = AutoSetup.done(this)
+        step(4, "Usar en el auto (opcional)", "Si tenés Android Auto, te guío para que la app aparezca en la pantalla del auto con tu música, tus listas y la búsqueda.", auto) {
+            if (!auto) addButton(button("Configurar Android Auto", false) { AutoSetup.start(this) { render() } })
         }
 
         val all = games && vpn && perm

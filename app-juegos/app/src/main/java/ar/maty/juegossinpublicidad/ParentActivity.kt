@@ -210,6 +210,9 @@ class ParentActivity : Activity() {
             if (Config.usageGranted(this)) Toast.makeText(this, "El permiso ya está activado", Toast.LENGTH_SHORT).show()
             else startActivity(Intent(this, WelcomeActivity::class.java))
         })
+        addFull(btn(if (AutoSetup.done(this)) "Android Auto: configurado (ver pasos)" else "Habilitar para Android Auto") {
+            AutoSetup.start(this) { render() }
+        })
         col.addView(footer())
     }
 
