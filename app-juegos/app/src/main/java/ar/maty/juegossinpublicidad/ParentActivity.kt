@@ -194,6 +194,7 @@ class ParentActivity : Activity() {
         // ----- herramientas -----
         col.addView(title("Herramientas"))
         addFull(btn("📤  Compartir", filled = true) { Updater.share(this) })
+        addFull(btn("🔄  Buscar actualizaciones") { Updater.check(this, manual = true) })
         addFull(btn("Ver a qué se conectaron los juegos") { showLog() })
         // Limpieza de caché en stand-by: cleanClicked() sigue en el código, sin botón por ahora.
         addFull(btn("Actualizar la lista de anuncios ahora") {
@@ -206,7 +207,10 @@ class ParentActivity : Activity() {
             if (Config.usageGranted(this)) Toast.makeText(this, "Ya está activado", Toast.LENGTH_SHORT).show()
             else Config.explainUsage(this)
         })
+        col.addView(footer())
     }
+
+    private fun footer() = note("Versión " + Updater.versionName(this))
 
     private fun addRow(a: App, isSel: Boolean) {
         val row = LinearLayout(this).apply {

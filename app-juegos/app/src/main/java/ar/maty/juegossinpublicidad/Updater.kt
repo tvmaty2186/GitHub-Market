@@ -15,7 +15,7 @@ object Updater {
     const val APK_URL = BASE + "JuegosSinPublicidad.apk"
     private const val VERSION_URL = BASE + "version.txt"
 
-    @Volatile private var checked = false
+    @Volatile private var lastCheck = 0L
 
     private fun open(url: String): HttpURLConnection {
         var u = URL(url)
@@ -35,16 +35,32 @@ object Updater {
         return if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
     }
 
-    fun check(a: Activity) {
-        if (checked) return
-        checked = true
+    fun versionName(a: Activity): String = a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: ""
+
+    /** Automático: como mucho cada 10 minutos (la app queda viva en segundo plano por la VPN).
+     *  Manual (botón): siempre, y avisa si ya está al día. */
+    fun check(a: Activity, manual: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!manual && now - lastCheck < 10 * 60 * 1000) return
+        lastCheck = now
+        if (manual) android.widget.Toast.makeText(a, "Buscando actualizaciones…", android.widget.Toast.LENGTH_SHORT).show()
         Thread {
             try {
-                val c = open(VERSION_URL)
+                val c = open(VERSION_URL + "?t=" + now)   // evita respuestas guardadas en caché
+                c.useCaches = false
                 val latest = c.inputStream.bufferedReader().readText().trim().toLong()
                 c.disconnect()
-                if (latest > myVersion(a)) a.runOnUiThread { offer(a) }
-            } catch (_: Exception) { /* sin internet: se revisa la próxima vez */ }
+                a.runOnUiThread {
+                    if (latest > myVersion(a)) offer(a)
+                    else if (manual) AlertDialog.Builder(a).setMessage("✓ Ya tenés la última versión (${versionName(a)}).")
+                        .setPositiveButton("OK", null).show()
+                }
+            } catch (_: Exception) {
+                if (manual) a.runOnUiThread {
+                    AlertDialog.Builder(a).setMessage("No se pudo buscar actualizaciones. Revisá la conexión.")
+                        .setPositiveButton("OK", null).show()
+                }
+            }
         }.start()
     }
 
