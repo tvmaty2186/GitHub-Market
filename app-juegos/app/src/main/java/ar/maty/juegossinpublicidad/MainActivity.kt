@@ -102,6 +102,17 @@ class MainActivity : Activity() {
             } catch (_: Exception) { null }
         }.sortedBy { it.second.lowercase() }
 
+        col.addView(TextView(this).apply {
+            text = "▶   YouTube sin anuncios"
+            textSize = 20f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = round(Color.parseColor("#E53935"))
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            setOnClickListener { startActivity(Intent(this@MainActivity, YouTubeActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
+
         if (games.isEmpty()) {
             col.addView(TextView(this).apply {
                 text = "Todavía no hay juegos.\n\nMantené apretado el botón \"Configuración\" de abajo y elegí los juegos."

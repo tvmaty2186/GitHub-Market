@@ -5,11 +5,12 @@ plugins {
 
 android {
     namespace = "ar.maty.juegossinpublicidad"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
+        ndk { abiFilters += setOf("arm64-v8a") }
         applicationId = "ar.maty.juegossinpublicidad"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 34
         versionCode = ((project.findProperty("vc") as String?)?.toInt() ?: 6)
         versionName = "3." + ((project.findProperty("vc") as String?) ?: "0")
@@ -36,7 +37,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
 
     lint { checkReleaseBuilds = false; abortOnError = false }
 
@@ -48,9 +48,14 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+}
+
 dependencies {
+    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:161.0.20261118180411")
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     implementation("org.conscrypt:conscrypt-android:2.5.3")
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
-    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.core:core:1.19.1")
 }
