@@ -64,7 +64,7 @@ object Engine {
                     saveResume()
                     AppLog.i("Se cortó lo que sonaba al cambiar de página; queda para continuar: ${Gecko.resume?.title}")
                     PlayerService.clearNowPlaying(); PlayerService.stop(app); MediaHub.publish(app)
-                }, 2500)
+                }, if (SystemClock.elapsedRealtime() - skipAt < 3000) 12000 else 2500)
             }
             override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
                 Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = SystemClock.elapsedRealtime()
@@ -143,6 +143,22 @@ object Engine {
         }
     }
 
+    /** Siguiente: en Music lo maneja la página; en videos de YouTube, va al primer video sugerido. */
+    fun next() {
+        if (Music.isMusic()) { Gecko.media?.nextTrack(); return }
+        AppLog.i("Video siguiente"); skipAt = SystemClock.elapsedRealtime()
+        try { mainPort?.postMessage(JSONObject().put("cmd", "next")) } catch (_: Exception) {}
+    }
+
+    /** Anterior: si el video ya avanzó, vuelve al principio; si no, al video anterior. */
+    fun prev() {
+        if (Music.isMusic()) { Gecko.media?.previousTrack(); return }
+        if (Gecko.currentMs() > 5000 || !canGoBack) Gecko.media?.seekTo(0.0, false)
+        else { AppLog.i("Video anterior"); skipAt = SystemClock.elapsedRealtime(); Gecko.session?.goBack() }
+    }
+
+    /** Cuándo se pidió el video siguiente/anterior: mientras carga, no se da por cortado. */
+    private var skipAt = 0L
     private var mainPort: WebExtension.Port? = null
     private var mini = false
     /** Qué pantalla muestra el video ahora (la de YouTube o la miniatura de la galería). */
@@ -254,8 +270,8 @@ object MediaHub {
         setCallback(object : android.media.session.MediaSession.Callback() {
             override fun onPlay() { if (Gecko.media != null) Gecko.media?.play() else Engine.load(c, Music.MUSIC_HOME) }
             override fun onPause() { Gecko.media?.pause() }
-            override fun onSkipToNext() { Gecko.media?.nextTrack() }
-            override fun onSkipToPrevious() { Gecko.media?.previousTrack() }
+            override fun onSkipToNext() { Engine.next() }
+            override fun onSkipToPrevious() { Engine.prev() }
             override fun onSeekTo(pos: Long) { Gecko.media?.seekTo(pos / 1000.0, false) }
             override fun onStop() { PlayerService.stopPlayback(c) }
             override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) { AutoCatalog.play(c, mediaId) }

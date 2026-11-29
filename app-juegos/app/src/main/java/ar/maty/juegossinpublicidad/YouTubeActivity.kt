@@ -264,8 +264,8 @@ class YouTubeActivity : Activity() {
                 android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                     m?.seekTo((Gecko.currentMs() / 1000.0) + 10, false); aviso("Adelante 10 s"); return true
                 }
-                android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> { m?.nextTrack(); return true }
-                android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { m?.previousTrack(); return true }
+                android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> { Engine.next(); return true }
+                android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { Engine.prev(); return true }
             }
         }
         return super.dispatchKeyEvent(e)
@@ -383,8 +383,8 @@ class PlayerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             "toggle" -> Gecko.media?.let { if (Gecko.playing) it.pause() else it.play() }
-            "next" -> Gecko.media?.nextTrack()
-            "prev" -> Gecko.media?.previousTrack()
+            "next" -> Engine.next()
+            "prev" -> Engine.prev()
             "close" -> { close(); return START_NOT_STICKY }
             "dislike" -> Music.dislikeCurrent(this)
             "like" -> toggleLike()

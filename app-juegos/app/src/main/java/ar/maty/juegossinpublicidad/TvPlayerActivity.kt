@@ -75,10 +75,10 @@ class TvPlayerActivity : Activity() {
         ctl.addView(btn(R.drawable.ic_dislike, 64, "No me gusta") {
             if (Music.dislikeCurrent(this)) Toast.makeText(this, "Bloqueado: no vuelve a sonar", Toast.LENGTH_SHORT).show()
         })
-        ctl.addView(btn(R.drawable.ic_prev, 72, "Anterior") { Gecko.media?.previousTrack() })
+        ctl.addView(btn(R.drawable.ic_prev, 72, "Anterior") { Engine.prev() })
         playBtn = btn(R.drawable.ic_pause, 96, "Pausa", big = true) { Gecko.media?.let { if (Gecko.playing) it.pause() else it.play() } }
         ctl.addView(playBtn)
-        ctl.addView(btn(R.drawable.ic_next, 72, "Siguiente") { Gecko.media?.nextTrack() })
+        ctl.addView(btn(R.drawable.ic_next, 72, "Siguiente") { Engine.next() })
         likeBtn = btn(R.drawable.ic_like_outline, 64, "Me gusta") {
             Music.current()?.let { t -> Music.toggleFavorite(this, t); update() }
         }
@@ -134,8 +134,8 @@ class TvPlayerActivity : Activity() {
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (e.action == KeyEvent.ACTION_DOWN) when (e.keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { Gecko.media?.let { if (Gecko.playing) it.pause() else it.play() }; return true }
-            KeyEvent.KEYCODE_MEDIA_NEXT -> { Gecko.media?.nextTrack(); return true }
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { Gecko.media?.previousTrack(); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { Engine.next(); return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { Engine.prev(); return true }
         }
         return super.dispatchKeyEvent(e)
     }

@@ -44,6 +44,18 @@
     } catch (e) {}
     port.onMessage.addListener((m) => {
       try { if (m && typeof m.mini === "boolean") document.documentElement.classList.toggle("jsp-mini", m.mini); } catch (e) {}
+      // Video siguiente: el primer video sugerido distinto del actual.
+      try {
+        if (m && m.cmd === "next") {
+          const cur = new URL(location.href).searchParams.get("v");
+          const links = document.querySelectorAll("a[href*='/watch?v=']");
+          for (const l of links) {
+            let id = null;
+            try { id = new URL(l.href, location.href).searchParams.get("v"); } catch (e) {}
+            if (id && id !== cur) { location.href = "/watch?v=" + id; return; }
+          }
+        }
+      } catch (e) {}
     });
     let last = "";
     const report = () => {
