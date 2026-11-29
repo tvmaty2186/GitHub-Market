@@ -17,10 +17,10 @@ import android.widget.Toast
 class MusicActivity : Activity() {
 
     private lateinit var col: LinearLayout
-    private val BG = Color.parseColor("#120E1F")
-    private val CARD = Color.parseColor("#221B38")
+    private val BG = Color.parseColor("#0F0F0F")
+    private val CARD = Color.parseColor("#212121")
     private val ACC = Color.parseColor("#FF0033")
-    private val SOFT = Color.parseColor("#B9B3D6")
+    private val SOFT = Color.parseColor("#AAAAAA")
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun round(color: Int, r: Int = 16) = GradientDrawable().apply { cornerRadius = dp(r).toFloat(); setColor(color) }
@@ -36,7 +36,7 @@ class MusicActivity : Activity() {
 
     private fun title(t: String, size: Float = 20f) = TextView(this).apply {
         text = t; textSize = size; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE)
-        setPadding(0, dp(18), 0, dp(8))
+        setPadding(dp(2), dp(22), 0, dp(10))
     }
 
     private fun note(t: String) = TextView(this).apply { text = t; textSize = 14f; setTextColor(SOFT); setPadding(0, 0, 0, dp(8)) }
@@ -57,8 +57,8 @@ class MusicActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
-        col.addView(title("🎵  Música", 30f))
-        add(pill("▶  Abrir YouTube Music sin anuncios", ACC) { Music.open(this, Music.MUSIC_HOME) })
+        col.addView(title("Mi música", 28f))
+        add(pill("Abrir YouTube Music", ACC) { Music.open(this, Music.MUSIC_HOME) })
 
         // ----- sonando ahora -----
         val cur = Music.current()
@@ -71,12 +71,12 @@ class MusicActivity : Activity() {
             })
             val fav = Music.isFavorite(this, cur.id)
             add(row(
-                pill(if (fav) "★ Favorito" else "☆ Favorito") { Music.toggleFavorite(this, cur); render() },
-                pill("👎 No me gusta") { Music.dislikeCurrent(this); toast("Bloqueado. No va a volver a sonar."); col.postDelayed({ render() }, 800) }
+                pill(if (fav) "★  Favorito" else "☆  Favorito") { Music.toggleFavorite(this, cur); render() },
+                pill("No me gusta") { Music.dislikeCurrent(this); toast("Bloqueado. No va a volver a sonar."); col.postDelayed({ render() }, 800) }
             ))
             add(row(
-                pill("➕ A una lista") { pickList(cur) },
-                pill("📻 Mix parecido") { Music.mix(this, cur.id) }
+                pill("+  A una lista") { pickList(cur) },
+                pill("Mix parecido") { Music.mix(this, cur.id) }
             ))
         } else {
             add(note("Cuando estés escuchando algo, acá vas a poder marcarlo como favorito, bloquearlo, sumarlo a una lista o armar un mix de temas parecidos."))
@@ -84,21 +84,21 @@ class MusicActivity : Activity() {
 
         // ----- favoritos -----
         val favs = Music.favorites(this)
-        col.addView(title("⭐  Favoritos (${favs.size})"))
+        col.addView(title("Favoritos · ${favs.size}"))
         if (favs.isEmpty()) add(note("Tocá ☆ Favorito mientras suena un tema para guardarlo acá."))
         else {
-            add(row(pill("▶ Reproducir todo", ACC) { Music.playAll(this, favs, false) },
-                    pill("🔀 Aleatorio") { Music.playAll(this, favs, true) }))
+            add(row(pill("Reproducir todo", ACC) { Music.playAll(this, favs, false) },
+                    pill("Aleatorio") { Music.playAll(this, favs, true) }))
             favs.take(30).forEach { t -> add(trackRow(t, "Quitar de favoritos") { Music.removeFavorite(this, t.id); render() }, 6) }
         }
 
         // ----- listas -----
-        col.addView(title("📋  Mis listas"))
-        add(pill("＋  Nueva lista") { newList(null) })
+        col.addView(title("Mis listas"))
+        add(pill("+  Nueva lista") { newList(null) })
         Music.listNames(this).forEach { name ->
             val n = Music.list(this, name).size
             add(TextView(this).apply {
-                text = "📋  $name   ·   $n ${if (n == 1) "tema" else "temas"}"
+                text = "$name\n$n ${if (n == 1) "tema" else "temas"}"
                 textSize = 16f; setTextColor(Color.WHITE); background = round(CARD)
                 setPadding(dp(16), dp(14), dp(16), dp(14))
                 setOnClickListener { openList(name) }
@@ -107,13 +107,13 @@ class MusicActivity : Activity() {
 
         // ----- bloqueados -----
         val bl = Music.blocked(this)
-        col.addView(title("👎  Temas bloqueados (${bl.size})"))
-        if (bl.isEmpty()) add(note("Los temas que marques con 👎 se saltean solos y aparecen acá."))
+        col.addView(title("Bloqueados · ${bl.size}"))
+        if (bl.isEmpty()) add(note("Los temas que marques con "No me gusta" se saltean solos y aparecen acá."))
         else bl.take(30).forEach { t -> add(trackRow(t, "Desbloquear") { Music.unblock(this, t.id); render() }, 6) }
     }
 
     private fun trackRow(t: Track, removeLabel: String, onRemove: () -> Unit) = TextView(this).apply {
-        text = "♪  ${t.title}" + if (t.artist.isNotEmpty()) "\n     ${t.artist}" else ""
+        text = t.title + if (t.artist.isNotEmpty()) "\n${t.artist}" else ""
         textSize = 15f; setTextColor(Color.WHITE); background = round(CARD)
         setPadding(dp(14), dp(12), dp(14), dp(12))
         setOnClickListener { Music.playOne(this@MusicActivity, t) }

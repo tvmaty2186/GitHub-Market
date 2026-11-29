@@ -106,28 +106,27 @@ class MainActivity : Activity() {
             } catch (_: Exception) { null }
         }.sortedBy { it.second.lowercase() }
 
-        if (Gecko.media != null && Gecko.title != null) addMiniPlayer()
-        else col.addView(TextView(this).apply {
-            text = "▶   YouTube sin anuncios"
-            textSize = 20f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+        // YouTube | YouTube Music, mitad y mitad
+        val split = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun half(icon: Int, label: String, onClick: () -> Unit) = TextView(this).apply {
+            text = label; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            background = round(Color.parseColor("#E53935"))
-            setPadding(dp(16), dp(18), dp(16), dp(18))
-            setOnClickListener { openYouTube() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0)
+            compoundDrawablePadding = dp(4)
+            background = round(Color.parseColor("#FF0000"), 22)
+            setPadding(dp(8), dp(14), dp(8), dp(14))
+            setOnClickListener { onClick() }
+        }.also { split.addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5); marginEnd = dp(5) }) }
+        half(R.drawable.ic_play_white, "YouTube") {
+            if (Gecko.currentUrl?.contains("music.youtube") == true || Gecko.session == null) Music.open(this, "https://m.youtube.com/")
+            else openYouTube()
+        }
+        half(R.drawable.ic_note_white, "YouTube Music") {
+            if (Gecko.currentUrl?.contains("music.youtube") == true) openYouTube() else Music.open(this, Music.MUSIC_HOME)
+        }.setOnLongClickListener { startActivity(Intent(this, MusicActivity::class.java)); true }
+        col.addView(split, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
 
-        col.addView(TextView(this).apply {
-            text = "🎵   Música: favoritos, listas y mixes"
-            textSize = 17f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = round(Color.parseColor("#6A3DE8"))
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            setOnClickListener { startActivity(Intent(this@MainActivity, MusicActivity::class.java)) }
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
+        if (Gecko.media != null && Gecko.title != null) addMiniPlayer()
 
         if (games.isEmpty()) {
             col.addView(TextView(this).apply {
@@ -270,7 +269,8 @@ class MainActivity : Activity() {
         favChip = chip("☆ Favorito") {
             Music.current()?.let { val on = Music.toggleFavorite(this, it); Toast.makeText(this, if (on) "Guardado en favoritos" else "Quitado de favoritos", Toast.LENGTH_SHORT).show() }
         }
-        chip("👎 No me gusta") {
+        chip("📋 Mis listas") { startActivity(Intent(this, MusicActivity::class.java)) }
+        chip("👎") {
             if (Music.dislikeCurrent(this)) Toast.makeText(this, "Bloqueado. No va a volver a sonar.", Toast.LENGTH_SHORT).show()
         }
         box.addView(extra, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(6) })
