@@ -242,10 +242,11 @@ class MainActivity : Activity() {
             setImageResource(icon); setColorFilter(Color.WHITE)
             setPadding(dp(10), dp(10), dp(10), dp(10))
             setOnClickListener { onClick(); ticker.postDelayed({ updateMiniPlayer() }, 300) }
-        }.also { ctrls.addView(it, LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginStart = dp(12); marginEnd = dp(12) }) }
+        }.also { ctrls.addView(it, LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginStart = dp(8); marginEnd = dp(8) }) }
         ctl(android.R.drawable.ic_media_previous, 52) { Gecko.media?.previousTrack() }
         playBtn = ctl(android.R.drawable.ic_media_pause, 64) { Gecko.media?.let { if (Gecko.playing) it.pause() else it.play() } }
         ctl(android.R.drawable.ic_media_next, 52) { Gecko.media?.nextTrack() }
+        ctl(R.drawable.ic_stop, 52) { PlayerService.stopPlayback(this@MainActivity); render() }
         box.addView(ctrls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
 
         card.addView(box, android.widget.FrameLayout.LayoutParams(-1, -2))

@@ -291,6 +291,15 @@ class PlayerService : Service() {
         fun refresh(c: Context) { update() }
         fun update(full: Boolean = true) { instance?.let { it.publishState(); if (full) it.publishNotification() } }
         fun stop(c: Context) { c.stopService(Intent(c, PlayerService::class.java)) }
+        /** Botón ■ Detener: corta la reproducción de fondo y saca la notificación. */
+        fun stopPlayback(c: Context) {
+            val i = instance
+            if (i != null) i.close() else { Gecko.media?.pause(); clearNowPlaying() }
+        }
+        fun clearNowPlaying() {
+            Gecko.playing = false; Gecko.title = null; Gecko.artist = null; Gecko.art = null; Gecko.media = null
+            Gecko.positionMs = 0; Gecko.durationMs = 0
+        }
     }
 
     private lateinit var ms: android.media.session.MediaSession
@@ -307,6 +316,7 @@ class PlayerService : Service() {
                 override fun onSkipToPrevious() { Gecko.media?.previousTrack() }
                 override fun onSeekTo(pos: Long) { Gecko.media?.seekTo(pos / 1000.0, false) }
                 override fun onStop() { close() }
+                override fun onCustomAction(action: String, extras: Bundle?) { if (action == "stop") close() }
             })
             setSessionActivity(PendingIntent.getActivity(this@PlayerService, 3,
                 Intent(this@PlayerService, YouTubeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -331,8 +341,10 @@ class PlayerService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun close() {
+    fun close() {
+        AppLog.i("Detener reproducción de fondo")
         Gecko.media?.pause()
+        clearNowPlaying()
         running = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -350,6 +362,7 @@ class PlayerService : Service() {
                 St.ACTION_SKIP_TO_PREVIOUS or St.ACTION_SEEK_TO or St.ACTION_STOP)
             .setState(if (Gecko.playing) St.STATE_PLAYING else St.STATE_PAUSED, Gecko.positionMs,
                 if (Gecko.playing) Gecko.rate else 0f)
+            .addCustomAction(St.CustomAction.Builder("stop", "Detener", R.drawable.ic_stop).build())
             .build())
     }
 
@@ -377,7 +390,7 @@ class PlayerService : Service() {
             .addAction(if (Gecko.playing) act(android.R.drawable.ic_media_pause, "Pausar", "toggle", 1)
                        else act(android.R.drawable.ic_media_play, "Reproducir", "toggle", 1))
             .addAction(act(android.R.drawable.ic_media_next, "Siguiente", "next", 6))
-            .addAction(act(android.R.drawable.ic_menu_close_clear_cancel, "Cerrar", "close", 2))
+            .addAction(act(R.drawable.ic_stop, "Detener", "close", 2))
             .setStyle(Notification.MediaStyle().setMediaSession(ms.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
     }
