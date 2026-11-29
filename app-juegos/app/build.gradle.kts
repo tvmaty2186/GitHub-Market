@@ -42,6 +42,7 @@ android {
     lint { checkReleaseBuilds = false; abortOnError = false }
 
     packaging {
+        jniLibs { useLegacyPackaging = true }   // comprime las librerías: APK mucho más liviano
         resources {
             excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES",
                 "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.kotlin_module")
