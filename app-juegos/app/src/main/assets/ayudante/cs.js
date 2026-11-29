@@ -52,7 +52,14 @@
           for (const l of links) {
             let id = null;
             try { id = new URL(l.href, location.href).searchParams.get("v"); } catch (e) {}
-            if (id && id !== cur) { location.href = "/watch?v=" + id; return; }
+            if (id && id !== cur) {
+              // como si se tocara el video: YouTube cambia sin recargar y sigue reproduciendo
+              l.click();
+              setTimeout(() => {
+                try { if (new URL(location.href).searchParams.get("v") === cur) location.href = "/watch?v=" + id; } catch (e) {}
+              }, 2500);
+              return;
+            }
           }
         }
       } catch (e) {}

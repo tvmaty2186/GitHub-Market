@@ -52,15 +52,20 @@ object Engine {
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { onFullScreen?.invoke(fullScreen) }
         }
         s.mediaSessionDelegate = object : MediaSession.Delegate {
-            override fun onActivated(session: GeckoSession, mediaSession: MediaSession) { Gecko.media = mediaSession; Gecko.resume = null }
+            override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
+                Gecko.media = mediaSession; Gecko.resume = null
+                // después de "siguiente/anterior" el video nuevo arranca solo
+                if (SystemClock.elapsedRealtime() - skipAt < 15000) { AppLog.i("Video nuevo: play"); mediaSession.play() }
+            }
             // La página cambió (por ejemplo de un video a YouTube Music sin elegir nada): lo que sonaba ya no existe.
             override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
                 if (mediaSession != Gecko.media) return
                 Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = SystemClock.elapsedRealtime()
                 Gecko.playing = false
-                Gecko.media = null
+                // No se borra enseguida: si en un rato aparece el video/tema nuevo, el reproductor sigue en pantalla.
                 main.postDelayed({
-                    if (Gecko.media != null || Gecko.title == null) return@postDelayed   // fue solo el paso al tema siguiente
+                    if (Gecko.media !== mediaSession || Gecko.title == null) return@postDelayed   // ya llegó lo siguiente
+                    Gecko.media = null
                     saveResume()
                     AppLog.i("Se cortó lo que sonaba al cambiar de página; queda para continuar: ${Gecko.resume?.title}")
                     PlayerService.clearNowPlaying(); PlayerService.stop(app); MediaHub.publish(app)
