@@ -64,7 +64,7 @@ object Gecko {
     private val waiting = ArrayList<() -> Unit>()
     private var pending = 2
 
-    fun runtime(c: Context): GeckoRuntime = runtime ?: GeckoRuntime.create(c.applicationContext).also {
+    fun runtime(c: Context): GeckoRuntime = runtime ?: GeckoRuntime.create(c.applicationContext, Tv.settings(c.applicationContext)).also {
         runtime = it
         setup(c.applicationContext, it)
     }
@@ -184,6 +184,8 @@ class YouTubeActivity : Activity() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         outer.addView(root, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
         gecko = GeckoView(this)
+        // En muchos televisores la placa de video dibuja mal la ventana común (cuadros blancos y negros).
+        if (Tv.on) gecko.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
         root.addView(gecko, FrameLayout.LayoutParams(-1, -1))
         loading = TextView(this).apply {
             text = "Preparando YouTube sin anuncios…\n(la primera vez tarda unos segundos)"

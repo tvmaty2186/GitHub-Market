@@ -19,6 +19,17 @@ object Tv {
     private const val UA_TV = "Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)"
     const val YT_COMUN = "https://m.youtube.com"
 
+    /** En la tele, dibuja las páginas con el procesador en vez de la placa de video: más compatible. */
+    fun settings(c: android.content.Context): org.mozilla.geckoview.GeckoRuntimeSettings {
+        val b = org.mozilla.geckoview.GeckoRuntimeSettings.Builder()
+        if (on) {
+            val f = java.io.File(c.filesDir, "gecko-tv.yaml")
+            f.writeText("prefs:\n  gfx.webrender.software: true\n  gfx.webrender.force-disabled: false\n  layers.acceleration.disabled: true\n  media.hardware-video-decoding.enabled: true\n")
+            b.configFilePath(f.absolutePath)
+        }
+        return b.build()
+    }
+
     fun ytHome() = if (on) YT_TV else "https://m.youtube.com"
 
     /** En la tele, la pantalla de YouTube para TV necesita presentarse como tele; el resto, normal. */
