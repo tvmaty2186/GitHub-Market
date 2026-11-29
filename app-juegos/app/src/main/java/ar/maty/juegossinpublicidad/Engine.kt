@@ -51,10 +51,24 @@ object Engine {
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) { onFullScreen?.invoke(fullScreen) }
         }
         s.mediaSessionDelegate = object : MediaSession.Delegate {
-            override fun onActivated(session: GeckoSession, mediaSession: MediaSession) { Gecko.media = mediaSession }
+            override fun onActivated(session: GeckoSession, mediaSession: MediaSession) { Gecko.media = mediaSession; Gecko.resume = null }
+            // La página cambió (por ejemplo de un video a YouTube Music sin elegir nada): lo que sonaba ya no existe.
+            override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
+                if (mediaSession != Gecko.media) return
+                Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = SystemClock.elapsedRealtime()
+                Gecko.playing = false
+                Gecko.media = null
+                main.postDelayed({
+                    if (Gecko.media != null || Gecko.title == null) return@postDelayed   // fue solo el paso al tema siguiente
+                    saveResume()
+                    AppLog.i("Se cortó lo que sonaba al cambiar de página; queda para continuar: ${Gecko.resume?.title}")
+                    PlayerService.clearNowPlaying(); PlayerService.stop(app); MediaHub.publish(app)
+                }, 2500)
+            }
             override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
                 Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = SystemClock.elapsedRealtime()
-                Gecko.media = mediaSession; Gecko.playing = true; AppLog.i("Video: reproduciendo")
+                Gecko.media = mediaSession; Gecko.playing = true; Gecko.playUrl = Gecko.currentUrl; Gecko.resume = null
+                AppLog.i("Video: reproduciendo")
                 PlayerService.show(app); MediaHub.publish(app)
             }
             override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
@@ -87,6 +101,24 @@ object Engine {
             }
         }
         return s
+    }
+
+    private fun saveResume() {
+        val id = Gecko.currentId ?: return
+        val u = Gecko.playUrl ?: return
+        val music = u.contains("music.youtube")
+        val pos = (Gecko.positionMs / 1000).coerceAtLeast(0)
+        Gecko.resume = Gecko.Resume(
+            if (music) u else "https://m.youtube.com/watch?v=$id&t=${pos}s",
+            Gecko.title ?: "", music)
+    }
+
+    /** Continúa lo que se había cortado. */
+    fun resume(c: Context) {
+        val r = Gecko.resume ?: return
+        Gecko.resume = null
+        AppLog.i("Continuar: ${r.title}")
+        Music.open(c, r.url)
     }
 
     /** Deja reproducir sonido solo (sin tocar la pantalla): necesario para el auto. */

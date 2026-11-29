@@ -87,7 +87,8 @@ class MusicActivity : Activity() {
             val p = MiniPlayer(this, { render() })
             player = p
             add(p.view, 20)
-        }
+        } else ResumeBar.view(this) { render() }?.let { add(it, 20) }
+        shownState = nowState()
 
         // ----- adentro de una lista -----
         openName?.let { renderList(it); return }
@@ -205,7 +206,11 @@ class MusicActivity : Activity() {
     private var openName: String? = null
     private var player: MiniPlayer? = null
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
-    private val tick = object : Runnable { override fun run() { player?.update(); ticker.postDelayed(this, 1000) } }
+    private val tick = object : Runnable {
+        override fun run() { if (nowState() != shownState) render() else player?.update(); ticker.postDelayed(this, 1000) }
+    }
+    private var shownState = ""
+    private fun nowState() = "${Gecko.media != null && Gecko.title != null}|${Gecko.resume?.url}"
 
     override fun onPause() { super.onPause(); ticker.removeCallbacks(tick) }
     override fun onPostResume() { super.onPostResume(); ticker.removeCallbacks(tick); ticker.post(tick) }

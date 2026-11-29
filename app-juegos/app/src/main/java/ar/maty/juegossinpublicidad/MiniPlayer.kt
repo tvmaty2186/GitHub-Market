@@ -156,3 +156,37 @@ class MiniPlayer(
         }
     }
 }
+
+
+/** Barra "Continuar …": aparece cuando se cortó un video o tema al pasar de YouTube a Music (o al revés). */
+object ResumeBar {
+    fun view(a: android.app.Activity, onDone: () -> Unit): View? {
+        val r = Gecko.resume ?: return null
+        val d = a.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        return LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18 * d; setColor(Color.parseColor("#262626")) }
+            setPadding(dp(14), dp(10), dp(8), dp(10))
+            addView(ImageView(a).apply {
+                setImageResource(R.drawable.ic_play_white)
+                background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(Color.parseColor("#FF0033")) }
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            addView(LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0)
+                addView(TextView(a).apply { text = if (r.music) "Continuar escuchando" else "Continuar viendo"; setTextColor(Color.parseColor("#BBBBBB")); textSize = 13f })
+                addView(TextView(a).apply {
+                    text = r.title; setTextColor(Color.WHITE); textSize = 16f; maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ImageView(a).apply {
+                setImageResource(R.drawable.ic_stop); setColorFilter(Color.parseColor("#BBBBBB"))
+                setPadding(dp(10), dp(10), dp(10), dp(10)); contentDescription = "Descartar"
+                setOnClickListener { Gecko.resume = null; onDone() }
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            setOnClickListener { Engine.resume(a); onDone() }
+        }
+    }
+}

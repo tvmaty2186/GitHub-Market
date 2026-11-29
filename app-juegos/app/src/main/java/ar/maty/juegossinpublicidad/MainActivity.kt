@@ -168,6 +168,10 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
 
         if (Gecko.media != null && Gecko.title != null) addMiniPlayer()
+        else ResumeBar.view(this) { render() }?.let {
+            col.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
+        }
+        shownState = nowState()
 
         if (games.isEmpty()) {
             col.addView(TextView(this).apply {
@@ -229,8 +233,14 @@ class MainActivity : Activity() {
     private var player: MiniPlayer? = null
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
     private val tick = object : Runnable {
-        override fun run() { player?.update(); ticker.postDelayed(this, 1000) }
+        override fun run() {
+            // si cambió lo que suena (empezó, se cortó o quedó para continuar), se redibuja
+            if (nowState() != shownState) render() else player?.update()
+            ticker.postDelayed(this, 1000)
+        }
     }
+    private var shownState = ""
+    private fun nowState() = "${Gecko.media != null && Gecko.title != null}|${Gecko.resume?.url}"
 
     private fun openYouTube() = startActivity(Intent(this, YouTubeActivity::class.java))
 

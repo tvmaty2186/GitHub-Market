@@ -48,6 +48,10 @@ object Gecko {
     var title: String? = null
     var currentUrl: String? = null
     var currentId: String? = null
+    /** Dirección de lo último que sonó, y lo que se cortó al cambiar de YouTube a Music (o al revés) para poder seguirlo. */
+    var playUrl: String? = null
+    class Resume(val url: String, val title: String, val music: Boolean)
+    var resume: Resume? = null
     var artist: String? = null
     var art: android.graphics.Bitmap? = null
     var durationMs = 0L
@@ -396,6 +400,7 @@ class PlayerService : Service() {
 
     fun close() {
         AppLog.i("Detener reproducción de fondo")
+        Gecko.resume = null
         Gecko.media?.pause()
         clearNowPlaying()
         running = false
