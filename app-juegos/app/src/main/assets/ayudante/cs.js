@@ -1,5 +1,20 @@
 // Ayudante: que el video siga sonando con la pantalla bloqueada o la app en segundo plano.
 (function () {
+  // Tele: el video ocupa toda la pantalla, sin el resto de la página.
+  try {
+    if (location.search.indexOf("tvfull=1") >= 0) sessionStorage.setItem("tvfull", "1");
+    if (sessionStorage.getItem("tvfull") === "1" && location.hostname === "m.youtube.com") {
+      const st = document.createElement("style");
+      st.textContent =
+        "html,body{overflow:hidden!important;background:#000!important}" +
+        "ytm-mobile-topbar-renderer,header,ytm-pivot-bar-renderer{display:none!important}" +
+        "#player-container-id,#player-control-container,.player-container,#player,#movie_player{position:fixed!important;top:0!important;left:0!important;" +
+        "width:100vw!important;height:100vh!important;max-height:none!important;padding:0!important;margin:0!important;z-index:2147483646!important}" +
+        ".html5-video-container,video{width:100vw!important;height:100vh!important;left:0!important;top:0!important}" +
+        "video{object-fit:contain!important;background:#000!important}";
+      (document.head || document.documentElement).appendChild(st);
+    }
+  } catch (e) {}
   try {
     const w = window.wrappedJSObject;
     const t = exportFunction(function () { return false; }, window);

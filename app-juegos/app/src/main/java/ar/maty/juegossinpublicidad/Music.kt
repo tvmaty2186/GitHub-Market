@@ -43,6 +43,11 @@ object Music {
 
     // ---------- favoritos ----------
 
+    /** Lo último que se vio ("hv") o escuchó ("hm") en la tele. */
+    fun history(c: Context, key: String) = readList(c, key)
+    fun addHistory(c: Context, key: String, t: Track) =
+        writeList(c, key, (listOf(t) + readList(c, key).filter { it.id != t.id }).take(20))
+
     fun favorites(c: Context) = readList(c, "favs")
     fun isFavorite(c: Context, id: String) = favorites(c).any { it.id == id }
     /** Devuelve true si quedó como favorito. */
@@ -152,6 +157,11 @@ object Music {
     // ---------- reproducir ----------
 
     fun open(c: Context, url: String) {
+        if (Tv.on && url.contains("music.youtube")) {
+            // En la tele la música suena de fondo y se ve la pantalla "Sonando ahora".
+            Engine.load(c, url)
+            c.startActivity(Intent(c, TvPlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return
+        }
         c.startActivity(Intent(c, YouTubeActivity::class.java).putExtra("url", url)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }

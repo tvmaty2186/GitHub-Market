@@ -185,8 +185,18 @@ class YouTubeActivity : Activity() {
         outer.addView(root, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
         gecko = GeckoView(this)
         // En muchos televisores la placa de video dibuja mal la ventana común (cuadros blancos y negros).
-        if (Tv.on) gecko.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+        if (Tv.on) {
+            gecko.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+            bar.visibility = View.GONE
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            avisoView = TextView(this).apply {
+                setTextColor(Color.WHITE); textSize = 26f; visibility = View.GONE
+                setPadding((24 * d).toInt(), (12 * d).toInt(), (24 * d).toInt(), (12 * d).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 16 * d; setColor(0xCC000000.toInt()) }
+            }
+        }
         root.addView(gecko, FrameLayout.LayoutParams(-1, -1))
+        avisoView?.let { root.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins((32 * d).toInt(), (32 * d).toInt(), (32 * d).toInt(), 0) }) }
         loading = TextView(this).apply {
             text = "Preparando YouTube sin anuncios…\n(la primera vez tarda unos segundos)"
             setTextColor(Color.WHITE); textSize = 17f; gravity = Gravity.CENTER
@@ -233,8 +243,40 @@ class YouTubeActivity : Activity() {
                                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 
+    /** Control remoto en la tele: OK pausa, izquierda/derecha atrasan/adelantan 10 segundos. */
+    override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
+        if (Tv.on && e.action == android.view.KeyEvent.ACTION_DOWN) {
+            val m = Gecko.media
+            when (e.keyCode) {
+                android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER,
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_SPACE -> {
+                    if (m != null) { if (Gecko.playing) m.pause() else m.play(); aviso(if (Gecko.playing) "Pausa" else "Play") }
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    m?.seekTo(((Gecko.currentMs() / 1000.0) - 10).coerceAtLeast(0.0), false); aviso("Atrás 10 s"); return true
+                }
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    m?.seekTo((Gecko.currentMs() / 1000.0) + 10, false); aviso("Adelante 10 s"); return true
+                }
+                android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> { m?.nextTrack(); return true }
+                android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { m?.previousTrack(); return true }
+            }
+        }
+        return super.dispatchKeyEvent(e)
+    }
+
+    private var avisoView: TextView? = null
+    private fun aviso(s: String) {
+        val v = avisoView ?: return
+        v.text = s; v.visibility = View.VISIBLE
+        v.removeCallbacks(ocultarAviso); v.postDelayed(ocultarAviso, 1500)
+    }
+    private val ocultarAviso = Runnable { avisoView?.visibility = View.GONE }
+
     @Deprecated("Activity API")
     override fun onBackPressed() {
+        if (Tv.on) { Gecko.media?.pause(); finish(); return }
         val s = Gecko.session
         when {
             fullScreen -> s?.exitFullScreen()

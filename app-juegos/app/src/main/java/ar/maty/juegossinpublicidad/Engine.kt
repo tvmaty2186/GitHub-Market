@@ -133,17 +133,36 @@ object Engine {
     private var searchCb: ((List<Track>) -> Unit)? = null
     private val searchTimeout = Runnable { finishSearch(emptyList()) }
 
+    private class Pedido(val query: String, val videos: Boolean, val cb: (List<Track>) -> Unit)
+    private val cola = ArrayDeque<Pedido>()
+    private var ocupado = false
+
     private fun finishSearch(l: List<Track>) {
         main.removeCallbacks(searchTimeout)
         val cb = searchCb ?: return
         searchCb = null
         AppLog.i("Búsqueda: ${l.size} resultados")
         cb(l)
+        ocupado = false
+        cola.removeFirstOrNull()?.let { run(it) }
     }
 
-    fun search(c: Context, query: String, cb: (List<Track>) -> Unit) {
-        val app = c.applicationContext
-        searchCb = cb
+    /** Busca temas (YouTube Music) o videos (YouTube). Las búsquedas se hacen de a una, en fila. */
+    fun search(c: Context, query: String, cb: (List<Track>) -> Unit) = search(c, query, false, cb)
+
+    fun search(c: Context, query: String, videos: Boolean, cb: (List<Track>) -> Unit) {
+        appCtx = c.applicationContext
+        val p = Pedido(query, videos, cb)
+        if (ocupado) cola.addLast(p) else run(p)
+    }
+
+    private var appCtx: Context? = null
+
+    private fun run(p: Pedido) {
+        ocupado = true
+        val app = appCtx!!
+        val query = p.query
+        searchCb = p.cb
         main.removeCallbacks(searchTimeout)
         main.postDelayed(searchTimeout, 15000)
         Gecko.whenReady {
@@ -160,7 +179,8 @@ object Engine {
                         }, "app")
                     }
                 }
-                s.loadUri("https://music.youtube.com/search?q=" + android.net.Uri.encode(query))
+                s.loadUri(if (p.videos) "https://m.youtube.com/results?search_query=" + android.net.Uri.encode(query)
+                    else "https://music.youtube.com/search?q=" + android.net.Uri.encode(query))
             }
         }
     }

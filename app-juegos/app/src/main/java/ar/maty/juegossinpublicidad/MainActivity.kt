@@ -28,6 +28,10 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Tv.wrongDevice(this)) return
+        // En la tele la pantalla principal es otra (hecha para el control remoto); la galería queda en "Juegos".
+        if (Tv.on && !intent.getBooleanExtra("galeria", false)) {
+            startActivity(Intent(this, TvActivity::class.java)); finish(); return
+        }
         window.statusBarColor = Config.BLUE
         col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

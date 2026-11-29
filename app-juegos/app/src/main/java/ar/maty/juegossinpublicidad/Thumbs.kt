@@ -16,18 +16,19 @@ object Thumbs {
     private val pool = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
 
-    fun load(iv: ImageView, id: String) {
-        iv.tag = id
-        cache.get(id)?.let { iv.setImageBitmap(it); return }
+    fun load(iv: ImageView, id: String, big: Boolean = false) {
+        val key = if (big) "$id/hq" else id
+        iv.tag = key
+        cache.get(key)?.let { iv.setImageBitmap(it); return }
         iv.setImageDrawable(null)
         pool.execute {
             val bmp = try {
-                val c = URL("https://i.ytimg.com/vi/$id/mqdefault.jpg").openConnection() as HttpURLConnection
+                val c = URL("https://i.ytimg.com/vi/$id/" + (if (big) "hqdefault.jpg" else "mqdefault.jpg")).openConnection() as HttpURLConnection
                 c.connectTimeout = 8000; c.readTimeout = 8000
                 c.inputStream.use { BitmapFactory.decodeStream(it) }.also { c.disconnect() }
             } catch (_: Exception) { null } ?: return@execute
-            cache.put(id, bmp)
-            main.post { if (iv.tag == id) iv.setImageBitmap(bmp) }
+            cache.put(key, bmp)
+            main.post { if (iv.tag == key) iv.setImageBitmap(bmp) }
         }
     }
 }
