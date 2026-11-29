@@ -192,7 +192,11 @@ class YouTubeActivity : Activity() {
         when {
             fullScreen -> s?.exitFullScreen()
             canGoBack -> s?.goBack()
-            else -> { Gecko.media?.pause(); @Suppress("DEPRECATION") super.onBackPressed() }
+            // volver a la galería SIN cortar el video: sigue sonando de fondo mientras se elige un juego
+            else -> {
+                AppLog.i("Volver a la galería (video sigue: ${Gecko.playing})")
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            }
         }
     }
 

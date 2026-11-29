@@ -103,7 +103,7 @@ class MainActivity : Activity() {
         }.sortedBy { it.second.lowercase() }
 
         col.addView(TextView(this).apply {
-            text = "▶   YouTube sin anuncios"
+            text = if (Gecko.playing) "🔊   YouTube sonando — tocá para volver" else "▶   YouTube sin anuncios"
             textSize = 20f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.WHITE)
