@@ -35,6 +35,10 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Config.BLUE); isFillViewport = true; addView(col)
         })
+        if (!WelcomeActivity.done(this)) {
+            if (WelcomeActivity.allOk(this)) WelcomeActivity.setDone(this)
+            else startActivity(Intent(this, WelcomeActivity::class.java))
+        }
     }
 
     override fun onResume() {
@@ -56,7 +60,6 @@ class MainActivity : Activity() {
         if (ask == null) {
             startService(Intent(this, BlockerVpnService::class.java))
             col.postDelayed({ render() }, 500)
-            askUsageOnce()
         } else if (!askedVpn) {
             askedVpn = true
             startActivityForResult(ask, 8)
@@ -99,6 +102,16 @@ class MainActivity : Activity() {
             if (!on) setOnClickListener { askedVpn = false; autoStart() }
             setPadding(dp(16), dp(10), dp(16), dp(10))
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10); bottomMargin = dp(20) })
+
+        if (Config.games(this).isNotEmpty() && !Config.usageGranted(this)) {
+            col.addView(TextView(this).apply {
+                text = "Falta un permiso para bloquear bien la publicidad · Activar"
+                textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(Config.BLUE)
+                Ui.start(this, R.drawable.ic_alert, Config.BLUE, 18)
+                background = round(Config.SUN, 16); setPadding(dp(14), dp(12), dp(14), dp(12))
+                setOnClickListener { startActivity(Intent(this@MainActivity, WelcomeActivity::class.java)) }
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14); marginStart = dp(5); marginEnd = dp(5) })
+        }
 
         val games = Config.games(this).mapNotNull { pkg ->
             try {
@@ -247,7 +260,7 @@ class MainActivity : Activity() {
         if (requestCode == 8) {
             if (resultCode == RESULT_OK) {
                 startService(Intent(this, BlockerVpnService::class.java))
-                col.postDelayed({ render(); askUsageOnce() }, 500)
+                col.postDelayed({ render() }, 500)
             }
             return
         }

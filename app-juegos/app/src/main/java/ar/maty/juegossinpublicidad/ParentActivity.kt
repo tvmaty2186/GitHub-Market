@@ -208,7 +208,7 @@ class ParentActivity : Activity() {
         addFull(btn(if (Config.usageGranted(this)) "Permiso para el bloqueo de publicidad: activado"
                     else "Activar permiso para el bloqueo de publicidad", filled = !Config.usageGranted(this)) {
             if (Config.usageGranted(this)) Toast.makeText(this, "El permiso ya está activado", Toast.LENGTH_SHORT).show()
-            else Config.explainUsage(this)
+            else startActivity(Intent(this, WelcomeActivity::class.java))
         })
         col.addView(footer())
     }

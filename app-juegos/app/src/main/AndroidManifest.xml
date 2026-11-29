@@ -71,6 +71,10 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <activity
+            android:name=".WelcomeActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".MusicActivity"
             android:exported="false" />
 
