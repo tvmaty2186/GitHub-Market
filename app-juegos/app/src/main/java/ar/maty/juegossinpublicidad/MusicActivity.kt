@@ -81,30 +81,16 @@ class MusicActivity : Activity() {
         head.addView(pill("Abrir", true) { Music.open(this, Music.MUSIC_HOME) })
         add(head, 18)
 
-        // ----- sonando ahora -----
-        Music.current()?.let { cur ->
-            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(CARD, 16); setPadding(dp(14), dp(14), dp(14), dp(14)) }
-            card.addView(tv(if (Gecko.playing) "SONANDO AHORA" else "EN PAUSA", 11f, RED, true))
-            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(12)) }
-            r.addView(thumb(cur.id, 112, 63))
-            val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-            tx.addView(tv(cur.title, 16f, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
-            tx.addView(tv(cur.artist, 13f, GRAY).apply { maxLines = 1 })
-            r.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
-            card.addView(r)
-            val acts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val fav = Music.isFavorite(this, cur.id)
-            data class A(val t: String, val icon: Int, val on: Boolean, val f: () -> Unit)
-            listOf(
-                A(if (fav) "Te gusta" else "Me gusta", R.drawable.ic_like, fav) { Music.toggleFavorite(this, cur); render() },
-                A("", R.drawable.ic_dislike, false) { Music.dislikeCurrent(this); col.postDelayed({ render() }, 900) },
-                A("Lista", R.drawable.ic_playlist_add, false) { Music.pickList(this, cur) { render() } },
-                A("", R.drawable.ic_more, false) { Music.menu(this, cur) { render() } },
-            ).forEach { a -> acts.addView(pill(a.t, a.on, a.icon, a.f), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) }) }
-            card.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(acts) })
-            card.setOnClickListener { Music.open(this, "") }
-            add(card, 20)
+        // ----- reproductor (el mismo de la galería) -----
+        player = null
+        if (Gecko.media != null && Gecko.title != null) {
+            val p = MiniPlayer(this, { render() })
+            player = p
+            add(p.view, 20)
         }
+
+        // ----- adentro de una lista -----
+        openName?.let { renderList(it); return }
 
         // ----- pestañas -----
         val favs = Music.favorites(this); val lists = Music.listNames(this); val bl = Music.blocked(this)
@@ -167,7 +153,7 @@ class MusicActivity : Activity() {
         val r = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(4), 0, dp(4))
-            setOnClickListener { openList(name) }
+            setOnClickListener { openName = name; render() }
         }
         val cover = FrameLayout(this)
         cover.addView(thumb(l.firstOrNull()?.id, 72, 72).apply { layoutParams = FrameLayout.LayoutParams(dp(72), dp(72)) })
@@ -192,21 +178,77 @@ class MusicActivity : Activity() {
             .setNegativeButton("Cancelar", null).show()
     }
 
-    private fun openList(name: String) {
+    // ---------- pantalla de una lista ----------
+
+    private var openName: String? = null
+    private var player: MiniPlayer? = null
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable { override fun run() { player?.update(); ticker.postDelayed(this, 1000) } }
+
+    override fun onPause() { super.onPause(); ticker.removeCallbacks(tick) }
+    override fun onPostResume() { super.onPostResume(); ticker.removeCallbacks(tick); ticker.post(tick) }
+
+    @Deprecated("Activity API")
+    override fun onBackPressed() {
+        if (openName != null) { openName = null; render() } else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    private fun renderList(name: String) {
         val l = Music.list(this, name)
-        val items = (listOf("Reproducir todo", "Aleatorio") + l.map { "   ${it.title}" } + "Borrar lista").toTypedArray()
-        AlertDialog.Builder(this).setTitle("$name · ${l.size} temas").setItems(items) { _, w ->
-            when {
-                w == 0 -> Music.playAll(this, l, false)
-                w == 1 -> Music.playAll(this, l, true)
-                w == items.size - 1 -> AlertDialog.Builder(this).setMessage("¿Borrar la lista \"$name\"?")
-                    .setPositiveButton("Borrar") { _, _ -> Music.deleteList(this, name); render() }
+        // encabezado: volver · nombre · ⋮
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(tv("‹  Listas", 16f, GRAY, true).apply {
+            setPadding(0, dp(8), dp(12), dp(8)); setOnClickListener { openName = null; render() }
+        })
+        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        head.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_more); setColorFilter(Color.WHITE); setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { listMenu(name) }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        add(head, 4)
+
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(thumb(l.firstOrNull()?.id, 96, 96))
+        val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, 0, 0) }
+        tx.addView(tv(name, 24f, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        tx.addView(tv("Lista · ${l.size} ${if (l.size == 1) "tema" else "temas"}", 14f, GRAY))
+        top.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+        add(top, 16)
+
+        if (l.isEmpty()) {
+            empty("La lista está vacía", "Mientras suena un tema, tocá el botón de lista para agregarlo acá.")
+            return
+        }
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        r.addView(pill("Reproducir todo", true, R.drawable.ic_play_small) { Music.playAll(this, l, false) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        r.addView(pill("Aleatorio", false, R.drawable.ic_shuffle) { Music.playAll(this, l, true) }, LinearLayout.LayoutParams(0, -2, 1f))
+        add(r, 14)
+        l.forEach { t ->
+            trackRow(t, listOf<Pair<String, () -> Unit>>("Quitar de esta lista" to { Music.removeFromList(this, name, t.id); render() }))
+        }
+    }
+
+    private fun listMenu(name: String) {
+        val l = Music.list(this, name)
+        val items = listOf<Pair<String, () -> Unit>>(
+            "Reproducir todo" to { Music.playAll(this, l, false) },
+            "Aleatorio" to { Music.playAll(this, l, true) },
+            "Cambiar nombre" to {
+                val et = EditText(this).apply { setText(name); setPadding(dp(20), dp(16), dp(20), dp(16)) }
+                AlertDialog.Builder(this).setTitle("Cambiar nombre").setView(et)
+                    .setPositiveButton("Guardar") { _, _ ->
+                        val n = et.text.toString().trim()
+                        Music.renameList(this, name, n)
+                        if (n.isNotEmpty() && n in Music.listNames(this)) openName = n
+                        render()
+                    }.setNegativeButton("Cancelar", null).show()
+            },
+            "Borrar lista" to {
+                AlertDialog.Builder(this).setMessage("¿Borrar la lista \"$name\"?")
+                    .setPositiveButton("Borrar") { _, _ -> Music.deleteList(this, name); openName = null; render() }
                     .setNegativeButton("No", null).show()
-                else -> {
-                    val t = l[w - 2]
-                    Music.menu(this, t, listOf<Pair<String, () -> Unit>>("Quitar de \"$name\"" to { Music.removeFromList(this, name, t.id); render() })) { render() }
-                }
-            }
-        }.show()
+            },
+        )
+        AlertDialog.Builder(this).setTitle(name).setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
     }
 }

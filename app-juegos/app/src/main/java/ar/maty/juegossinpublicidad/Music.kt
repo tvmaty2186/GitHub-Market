@@ -95,6 +95,11 @@ object Music {
 
     fun createList(c: Context, name: String) { if (name.isNotBlank() && name !in listNames(c)) saveList(c, name.trim(), emptyList()) }
     fun deleteList(c: Context, name: String) = saveList(c, name, null)
+    fun renameList(c: Context, old: String, new: String) {
+        val n = new.trim()
+        if (n.isEmpty() || n == old || n in listNames(c)) return
+        val l = list(c, old); saveList(c, old, null); saveList(c, n, l)
+    }
     fun addToList(c: Context, name: String, t: Track): Boolean {
         val l = list(c, name)
         if (l.any { it.id == t.id }) return false
@@ -128,6 +133,7 @@ object Music {
     fun menu(a: android.app.Activity, t: Track, extra: List<Pair<String, () -> Unit>> = emptyList(), done: () -> Unit = {}) {
         val fav = isFavorite(a, t.id)
         val items = mutableListOf<Pair<String, () -> Unit>>(
+            "Reproducir ahora" to { playOne(a, t) },
             (if (fav) "Quitar de Me gusta" else "Me gusta") to { toggleFavorite(a, t); done() },
             "Agregar a una lista…" to { pickList(a, t, done) },
             "Mix de temas parecidos" to { mix(a, t.id) },
