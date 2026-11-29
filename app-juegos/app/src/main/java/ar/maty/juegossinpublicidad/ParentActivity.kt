@@ -205,6 +205,11 @@ class ParentActivity : Activity() {
         col.addView(title("Herramientas"))
         addFull(btn("Compartir la app", filled = true) { Updater.share(this) })
         addFull(btn("Buscar actualizaciones") { Updater.check(this, manual = true) })
+        addFull(btn(if (Config.usageGranted(this)) "Permiso para el bloqueo de publicidad: activado"
+                    else "Activar permiso para el bloqueo de publicidad", filled = !Config.usageGranted(this)) {
+            if (Config.usageGranted(this)) Toast.makeText(this, "El permiso ya está activado", Toast.LENGTH_SHORT).show()
+            else Config.explainUsage(this)
+        })
         col.addView(footer())
     }
 
@@ -223,10 +228,6 @@ class ParentActivity : Activity() {
                 col.postDelayed({ render() }, 6000)
             },
             "Ver a qué se conectaron los juegos" to { showLog() },
-            (if (Config.usageGranted(this)) "La llavecita se apaga sola (activado)" else "Que la llavecita se apague sola") to {
-                if (Config.usageGranted(this)) Toast.makeText(this, "Ya está activado", Toast.LENGTH_SHORT).show()
-                else Config.explainUsage(this)
-            },
             "Reporte de errores" to { AppLog.show(this) },
         )
         AlertDialog.Builder(this).setTitle("Más opciones")
