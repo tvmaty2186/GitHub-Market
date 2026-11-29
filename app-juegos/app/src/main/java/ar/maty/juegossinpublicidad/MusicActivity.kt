@@ -108,7 +108,7 @@ class MusicActivity : Activity() {
         // ----- bloqueados -----
         val bl = Music.blocked(this)
         col.addView(title("Bloqueados · ${bl.size}"))
-        if (bl.isEmpty()) add(note("Los temas que marques con "No me gusta" se saltean solos y aparecen acá."))
+        if (bl.isEmpty()) add(note("Los temas que marques con \"No me gusta\" se saltean solos y aparecen acá."))
         else bl.take(30).forEach { t -> add(trackRow(t, "Desbloquear") { Music.unblock(this, t.id); render() }, 6) }
     }
 
