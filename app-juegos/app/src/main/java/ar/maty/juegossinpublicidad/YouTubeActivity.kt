@@ -169,6 +169,16 @@ class YouTubeActivity : Activity() {
                 }
                 setOnClickListener { minimize() }
             })
+            if (Tv.on) addView(TextView(this@YouTubeActivity).apply {
+                text = "YouTube común"
+                setTextColor(Color.WHITE); textSize = 16f
+                setPadding((14 * d).toInt(), (10 * d).toInt(), (14 * d).toInt(), (10 * d).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 20 * d; setColor(Color.parseColor("#2A2A2A"))
+                }
+                layoutParams = android.widget.LinearLayout.LayoutParams(-2, -2).apply { leftMargin = (10 * d).toInt() }
+                setOnClickListener { Engine.load(this@YouTubeActivity, Tv.YT_COMUN) }
+            })
         }
         outer.addView(bar, android.widget.LinearLayout.LayoutParams(-1, (52 * d).toInt()))
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
@@ -192,7 +202,16 @@ class YouTubeActivity : Activity() {
                 loading.visibility = View.GONE
                 val url = intent?.getStringExtra("url")
                 if (!url.isNullOrEmpty()) { Tv.prep(s, url); s.loadUri(url) }
-                else if (firstTime) { Tv.prep(s, Tv.ytHome()); s.loadUri(Tv.ytHome()) }
+                else if (firstTime) {
+                    Tv.prep(s, Tv.ytHome()); s.loadUri(Tv.ytHome())
+                    // Si la pantalla de TV no arranca, pasa sola a la versión común.
+                    if (Tv.on) gecko.postDelayed({
+                        if (Gecko.currentUrl?.contains("youtube.com/tv") != true) {
+                            AppLog.i("TV: la pantalla de YouTube TV no cargó, paso a la común")
+                            Engine.load(this, Tv.YT_COMUN)
+                        }
+                    }, 20000)
+                }
             }
         }
     }

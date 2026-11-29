@@ -33,6 +33,11 @@ object Engine {
         s.open(Gecko.runtime(app))
         Gecko.session = s
         s.permissionDelegate = autoplay
+        s.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                AppLog.i("Página cargada: ${if (success) "bien" else "con error"} ${Gecko.currentUrl?.take(80)}")
+            }
+        }
         s.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) { Engine.canGoBack = canGoBack }
             override fun onLocationChange(session: GeckoSession, url: String?,

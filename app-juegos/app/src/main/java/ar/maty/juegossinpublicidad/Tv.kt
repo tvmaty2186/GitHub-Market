@@ -15,8 +15,9 @@ object Tv {
 
     private const val YT_TV = "https://www.youtube.com/tv"
     // YouTube muestra su pantalla para televisores (que se maneja con el control) solo a navegadores de tele.
-    private const val UA_TV = "Mozilla/5.0 (Linux; Android 9; SMART-TV) AppleWebKit/537.36 (KHTML, like Gecko) " +
-        "Chrome/120.0 Safari/537.36 Cobalt/25.lts.30.1034943-gold (unlike Gecko) v8/8.8.278.17-jit gles Starboard/15"
+    // Se presenta como la consola PS4, que usa un navegador del mismo tipo que el nuestro (Gecko).
+    private const val UA_TV = "Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)"
+    const val YT_COMUN = "https://m.youtube.com"
 
     fun ytHome() = if (on) YT_TV else "https://m.youtube.com"
 
