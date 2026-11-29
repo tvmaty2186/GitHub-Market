@@ -18,9 +18,20 @@
     let last = "";
     const report = () => {
       try {
-        let id = new URL(location.href).searchParams.get("v");
-        const a = document.querySelector("a.ytp-title-link[href*='v=']");
-        if (a) id = new URL(a.href, location.href).searchParams.get("v") || id;
+        let id = null;
+        // 1) el reproductor de la página (sirve en YouTube y en YouTube Music)
+        try {
+          const p = document.getElementById("movie_player");
+          const w = p && p.wrappedJSObject;
+          const d = w && w.getVideoData && w.getVideoData();
+          if (d && d.video_id) id = String(d.video_id);
+        } catch (e) {}
+        // 2) respaldo: la dirección de la página o el título del reproductor
+        if (!id) id = new URL(location.href).searchParams.get("v");
+        if (!id) {
+          const a = document.querySelector("a.ytp-title-link[href*='v=']");
+          if (a) id = new URL(a.href, location.href).searchParams.get("v");
+        }
         if (id && id !== last) { last = id; console.log("[Ayudante] sonando " + id); port.postMessage({ id: id }); }
       } catch (e) {}
     };
