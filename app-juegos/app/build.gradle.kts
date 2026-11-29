@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "ar.maty.juegossinpublicidad"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         ndk { abiFilters += setOf("arm64-v8a") }
