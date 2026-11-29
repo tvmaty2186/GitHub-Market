@@ -181,28 +181,23 @@ class YouTubeActivity : Activity() {
     // ventanita flotante al salir con un video andando
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        AppLog.i("Salida de la app. Reproduciendo=${Gecko.playing}, puerto=${Gecko.port != null}, vista=${gecko.width}x${gecko.height}")
-        if (Gecko.playing && Build.VERSION.SDK_INT >= 26) {
+        AppLog.i("Salida de la app. Reproduciendo=${Gecko.playing}, pantallaCompleta=$fullScreen")
+        // Igual que Firefox: la ventanita solo desde pantalla completa (así se ve solo el video y no se traba).
+        if (Gecko.playing && fullScreen && Build.VERSION.SDK_INT >= 26) {
             try {
                 enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
             } catch (e: Exception) { AppLog.e("No se pudo abrir la ventanita", e) }
+        } else if (Gecko.playing && !getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("pipTip", false)) {
+            getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("pipTip", true).apply()
+            android.widget.Toast.makeText(this, "Sigue sonando de fondo. Para verlo en ventanita, poné el video en pantalla completa antes de salir.", android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        AppLog.i("Ventanita: $isInPictureInPictureMode, vista=${gecko.width}x${gecko.height}, puerto=${Gecko.port != null}")
+        AppLog.i("Ventanita: $isInPictureInPictureMode, vista=${gecko.width}x${gecko.height}")
         gecko.postDelayed({ AppLog.i("Ventanita +1s: vista=${gecko.width}x${gecko.height}, reproduciendo=${Gecko.playing}") }, 1000)
-        val s = Gecko.session
-        // que el motor siga activo, con foco y redibuje al tamaño de la ventanita
-        s?.setActive(true)
-        s?.setFocused(true)
-        try { Gecko.port?.postMessage(JSONObject().put("pip", isInPictureInPictureMode)) } catch (_: Exception) {}
-        gecko.requestLayout()
-        if (isInPictureInPictureMode) {
-            gecko.postDelayed({ Gecko.media?.play(); gecko.requestLayout(); gecko.invalidate() }, 500)
-            gecko.postDelayed({ Gecko.media?.play() }, 1500)
-        }
+        Gecko.session?.setActive(true)
     }
 
     override fun onPause() {
