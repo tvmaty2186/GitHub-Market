@@ -101,6 +101,7 @@ object Engine {
             main.post {
                 Gecko.helper?.let { h ->
                     s.webExtensionController.setMessageDelegate(h, portDelegate(isMain = true) { msg ->
+                        msg.optString("log").takeIf { it.isNotEmpty() }?.let { AppLog.i(it) }
                         (msg.optString("id")).takeIf { it.isNotEmpty() }?.let { onTrack(app, it) }
                     }.also { }, "app")
                 }
@@ -176,6 +177,7 @@ object Engine {
             holder?.let { try { it.releaseSession() } catch (_: Exception) {} }
             try { v.setSession(s) } catch (e: Exception) { AppLog.e("No se pudo mostrar el video", e); return }
             holder = v
+            AppLog.i("Video se muestra en: ${if (asMini) "miniatura de la galería" else "pantalla de YouTube"}")
         }
         if (mini != asMini) {
             mini = asMini

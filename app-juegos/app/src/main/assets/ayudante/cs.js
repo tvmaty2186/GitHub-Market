@@ -142,5 +142,14 @@
       setTimeout(tick, 800);
     }
     document.addEventListener("play", report, true);
+    // Diagnóstico: cuándo y en qué estado se pausa el video (va al reporte de errores).
+    document.addEventListener("pause", (e) => {
+      try {
+        const v = e.target;
+        port.postMessage({ log: "Página: pausa en " + Math.round(v.currentTime || 0) + "s de " + Math.round(v.duration || 0) +
+          "s · ventana " + innerWidth + "x" + innerHeight + " · mini=" + document.documentElement.classList.contains("jsp-mini") +
+          " · anuncio=" + isAd() + " · oculto=" + document.hidden });
+      } catch (x) {}
+    }, true);
   } catch (e) {}
 })();
