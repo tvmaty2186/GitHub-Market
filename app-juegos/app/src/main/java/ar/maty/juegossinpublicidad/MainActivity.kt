@@ -142,12 +142,14 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(14), dp(8), dp(14))
             setOnClickListener { onClick() }
         }.also { split.addView(it, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5); marginEnd = dp(5) }) }
+        // Pasar de uno al otro = detener lo que suena (como el botón ■) y abrir el otro.
         half(R.drawable.ic_play_white, "YouTube") {
-            if (Gecko.currentUrl?.contains("music.youtube") == true || Gecko.session == null) Music.open(this, Tv.ytHome())
-            else openYouTube()
+            if (Gecko.session != null && Gecko.currentUrl?.contains("music.youtube") != true) openYouTube()
+            else { PlayerService.stopPlayback(this); Gecko.resume = null; Music.open(this, Tv.ytHome()) }
         }
         half(R.drawable.ic_note_white, "YouTube Music") {
-            if (Gecko.currentUrl?.contains("music.youtube") == true) openYouTube() else Music.open(this, Music.MUSIC_HOME)
+            if (Gecko.currentUrl?.contains("music.youtube") == true) openYouTube()
+            else { PlayerService.stopPlayback(this); Gecko.resume = null; Music.open(this, Music.MUSIC_HOME) }
         }.setOnLongClickListener { startActivity(Intent(this, MusicActivity::class.java)); true }
         col.addView(split, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
 
@@ -231,7 +233,8 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (BlockerVpnService.running)
             startService(Intent(this, BlockerVpnService::class.java).setAction(BlockerVpnService.ACTION_STOP))
-        @Suppress("DEPRECATION") super.onBackPressed()
+        // Atrás en la galería sale de la app (queda sonando de fondo); antes volvía a YouTube y no salía nunca.
+        if (Tv.on) @Suppress("DEPRECATION") super.onBackPressed() else moveTaskToBack(true)
     }
 
     // ---------- reproductor de YouTube en la galería ----------
@@ -254,20 +257,6 @@ class MainActivity : Activity() {
     private fun addMiniPlayer() {
         val p = MiniPlayer(this, { render() }, listOf<Pair<String, () -> Unit>>("Ir a Mi música" to { startActivity(Intent(this, MusicActivity::class.java)) }))
         player = p
-        // Video de YouTube: se ve el video en miniatura arriba de los controles (tocarlo lo agranda).
-        if (!Music.isMusic() && !YouTubeActivity.inPip && Gecko.session != null) {
-            val frame = android.widget.FrameLayout(this).apply {
-                clipToOutline = true
-                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18 * resources.displayMetrics.density; setColor(Color.BLACK) }
-            }
-            val gv = org.mozilla.geckoview.GeckoView(this)
-            frame.addView(gv, android.widget.FrameLayout.LayoutParams(-1, -1))
-            frame.addView(android.view.View(this).apply { setOnClickListener { openYouTube() } }, android.widget.FrameLayout.LayoutParams(-1, -1))
-            val w = resources.displayMetrics.widthPixels - dp(16) * 2 - dp(10)
-            col.addView(frame, LinearLayout.LayoutParams(-1, w * 9 / 16).apply { bottomMargin = dp(8); marginStart = dp(5); marginEnd = dp(5) })
-            miniVideo = gv
-            Engine.attach(gv, true)
-        }
         col.addView(p.view, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
     }
 
