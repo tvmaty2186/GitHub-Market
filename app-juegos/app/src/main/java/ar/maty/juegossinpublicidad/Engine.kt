@@ -149,6 +149,14 @@ object Engine {
         }
     }
 
+    /** Play/pausa. Con el video en miniatura, la página no deja pausar por su cuenta: la orden va directo al video. */
+    fun play() { if (mini) post("play") else Gecko.media?.play() }
+    fun pause() { if (mini) post("pause") else Gecko.media?.pause() }
+    fun toggle() { if (Gecko.playing) pause() else play() }
+    private fun post(cmd: String) {
+        try { mainPort?.postMessage(JSONObject().put("cmd", cmd)) } catch (_: Exception) { if (cmd == "pause") Gecko.media?.pause() else Gecko.media?.play() }
+    }
+
     /** Siguiente: en Music lo maneja la página; en videos de YouTube, va al primer video sugerido. */
     fun next() {
         if (Music.isMusic()) { Gecko.media?.nextTrack(); return }
@@ -275,8 +283,8 @@ object MediaHub {
 
     private fun create(c: Context) = android.media.session.MediaSession(c, "JuegosSinPublicidad").apply {
         setCallback(object : android.media.session.MediaSession.Callback() {
-            override fun onPlay() { if (Gecko.media != null) Gecko.media?.play() else Engine.load(c, Music.MUSIC_HOME) }
-            override fun onPause() { Gecko.media?.pause() }
+            override fun onPlay() { if (Gecko.media != null) Engine.play() else Engine.load(c, Music.MUSIC_HOME) }
+            override fun onPause() { Engine.pause() }
             override fun onSkipToNext() { Engine.next() }
             override fun onSkipToPrevious() { Engine.prev() }
             override fun onSeekTo(pos: Long) { Gecko.media?.seekTo(pos / 1000.0, false) }

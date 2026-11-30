@@ -96,7 +96,7 @@ class MiniPlayer(
             setOnClickListener { onClick(); postDelayed({ update() }, 300) }
         }.also { ctrls.addView(it, LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginStart = dp(8); marginEnd = dp(8) }) }
         ctl(android.R.drawable.ic_media_previous, 52) { Engine.prev() }
-        playBtn = ctl(android.R.drawable.ic_media_pause, 64) { Gecko.media?.let { if (Gecko.playing) it.pause() else it.play() } }
+        playBtn = ctl(android.R.drawable.ic_media_pause, 64) { Engine.toggle() }
         ctl(android.R.drawable.ic_media_next, 52) { Engine.next() }
         ctl(R.drawable.ic_stop, 52) { PlayerService.stopPlayback(a); onChanged() }
         box.addView(ctrls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })

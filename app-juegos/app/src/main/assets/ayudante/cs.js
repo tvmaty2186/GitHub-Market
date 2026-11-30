@@ -1,5 +1,23 @@
 // Ayudante: que el video siga sonando con la pantalla bloqueada o la app en segundo plano.
 (function () {
+  // Miniatura de la galería: la página de YouTube pausa el video sola cuando la ventana es chiquita.
+  // Mientras está en miniatura, solo se pausa cuando lo pide la app (botón de pausa o detener).
+  let allowPause = false;
+  const pauseLog = [];
+  try {
+    const w0 = window.wrappedJSObject;
+    const proto = w0.HTMLMediaElement.prototype;
+    const origPause = proto.pause;
+    exportFunction(function () {
+      if (document.documentElement.classList.contains("jsp-mini") && !allowPause) {
+        try { pauseLog.push((new Error().stack || "").split("\n").slice(1, 4).join(" | ")); } catch (e) {}
+        return;
+      }
+      return origPause.call(this);
+    }, proto, { defineAs: "pause" });
+    window.__jspPause = (v) => { allowPause = true; try { origPause.call(v.wrappedJSObject || v); } finally { allowPause = false; } };
+  } catch (e) { console.log("[Ayudante] no se pudo proteger la pausa: " + e); }
+
   // Tele: el video ocupa toda la pantalla, sin el resto de la página.
   try {
     if (location.search.indexOf("tvfull=1") >= 0) sessionStorage.setItem("tvfull", "1");
@@ -44,6 +62,17 @@
     } catch (e) {}
     port.onMessage.addListener((m) => {
       try { if (m && typeof m.mini === "boolean") document.documentElement.classList.toggle("jsp-mini", m.mini); } catch (e) {}
+      // Play / pausa pedidos por la app (sirven también en miniatura).
+      try {
+        if (m && (m.cmd === "play" || m.cmd === "pause")) {
+          const v = document.querySelector("#movie_player video, video");
+          if (v) {
+            if (m.cmd === "play") v.play().catch(() => {});
+            else if (window.__jspPause) window.__jspPause(v); else v.pause();
+          }
+          if (pauseLog.length) { port.postMessage({ log: "Página quiso pausar en miniatura (bloqueado): " + pauseLog.slice(-2).join(" || ") }); pauseLog.length = 0; }
+        }
+      } catch (e) {}
       // Video siguiente: el primer video sugerido distinto del actual.
       try {
         if (m && m.cmd === "next") {
@@ -114,6 +143,9 @@
       } catch (e) {}
     };
     setInterval(skipAds, 250);
+    setInterval(() => {
+      if (pauseLog.length) { try { port.postMessage({ log: "Página quiso pausar en miniatura (bloqueado): " + pauseLog.slice(-2).join(" || ") }); } catch (e) {} pauseLog.length = 0; }
+    }, 3000);
 
     // Página de búsqueda (la usa el auto): junta los resultados y se los manda a la app una sola vez.
     if (/^\/(search|results)/.test(location.pathname)) {

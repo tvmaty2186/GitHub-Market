@@ -363,7 +363,7 @@ class PlayerService : Service() {
         /** Botón ■ Detener: corta la reproducción de fondo y saca la notificación. */
         fun stopPlayback(c: Context) {
             val i = instance
-            if (i != null) i.close() else { Gecko.media?.pause(); clearNowPlaying() }
+            if (i != null) i.close() else { Engine.pause(); clearNowPlaying() }
         }
         fun clearNowPlaying() {
             Gecko.playing = false; Gecko.title = null; Gecko.artist = null; Gecko.art = null; Gecko.media = null
@@ -382,7 +382,7 @@ class PlayerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            "toggle" -> Gecko.media?.let { if (Gecko.playing) it.pause() else it.play() }
+            "toggle" -> Engine.toggle()
             "next" -> Engine.next()
             "prev" -> Engine.prev()
             "close" -> { close(); return START_NOT_STICKY }
@@ -408,7 +408,7 @@ class PlayerService : Service() {
     fun close() {
         AppLog.i("Detener reproducción de fondo")
         Gecko.resume = null
-        Gecko.media?.pause()
+        Engine.pause()
         clearNowPlaying()
         running = false
         stopForeground(STOP_FOREGROUND_REMOVE)
