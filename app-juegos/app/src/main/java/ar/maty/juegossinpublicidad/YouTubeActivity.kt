@@ -235,7 +235,8 @@ class YouTubeActivity : Activity() {
 
     private fun setFull(on: Boolean) {
         fullScreen = on
-        bar.visibility = if (on) View.GONE else View.VISIBLE
+        bar.visibility = if (on || inPip || Tv.on) View.GONE else View.VISIBLE
+        if (inPip) return   // en la ventanita no se toca nada más
         if (Build.VERSION.SDK_INT >= 30) {
             window.insetsController?.let {
                 if (on) {
@@ -318,6 +319,8 @@ class YouTubeActivity : Activity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
         Engine.setMini(isInPictureInPictureMode)   // ventanita: solo el video, y que YouTube no lo pause solo
+        // en la ventanita no va la barra de arriba
+        bar.visibility = if (isInPictureInPictureMode || fullScreen || Tv.on) View.GONE else View.VISIBLE
         AppLog.i("Ventanita: $isInPictureInPictureMode, vista=${gecko.width}x${gecko.height}")
         gecko.postDelayed({ AppLog.i("Ventanita +1s: vista=${gecko.width}x${gecko.height}, reproduciendo=${Gecko.playing}") }, 1000)
         Gecko.session?.setActive(true)

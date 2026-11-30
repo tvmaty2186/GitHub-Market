@@ -53,7 +53,12 @@
       st.textContent =
         "html.jsp-mini,html.jsp-mini body{overflow:hidden!important;background:#000!important}" +
         "html.jsp-mini ytm-mobile-topbar-renderer,html.jsp-mini header,html.jsp-mini ytm-pivot-bar-renderer{display:none!important}" +
-        "html.jsp-mini #player-container-id,html.jsp-mini #player-control-container,html.jsp-mini .player-container,html.jsp-mini #player,html.jsp-mini #movie_player{" +
+        // sin botones ni subtítulos de YouTube encima: solo la imagen
+        "html.jsp-mini #player-control-container,html.jsp-mini #player-control-overlay,html.jsp-mini .player-controls-background," +
+        "html.jsp-mini .ytp-chrome-bottom,html.jsp-mini .ytp-chrome-top,html.jsp-mini .ytp-gradient-top,html.jsp-mini .ytp-gradient-bottom," +
+        "html.jsp-mini .ytp-caption-window-container,html.jsp-mini .caption-window,html.jsp-mini .ytp-paid-content-overlay," +
+        "html.jsp-mini .ytp-ce-element,html.jsp-mini .ytp-cards-teaser,html.jsp-mini .ytp-spinner,html.jsp-mini .ytm-autonav-bar{display:none!important}" +
+        "html.jsp-mini #player-container-id,html.jsp-mini .player-container,html.jsp-mini #player,html.jsp-mini #movie_player{" +
         "position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;max-height:none!important;" +
         "padding:0!important;margin:0!important;z-index:2147483646!important}" +
         "html.jsp-mini .html5-video-container,html.jsp-mini video{width:100vw!important;height:100vh!important;left:0!important;top:0!important}" +
