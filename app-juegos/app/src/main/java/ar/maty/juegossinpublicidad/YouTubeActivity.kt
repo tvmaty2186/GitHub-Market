@@ -317,6 +317,7 @@ class YouTubeActivity : Activity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
+        Engine.setMini(isInPictureInPictureMode)   // ventanita: solo el video, y que YouTube no lo pause solo
         AppLog.i("Ventanita: $isInPictureInPictureMode, vista=${gecko.width}x${gecko.height}")
         gecko.postDelayed({ AppLog.i("Ventanita +1s: vista=${gecko.width}x${gecko.height}, reproduciendo=${Gecko.playing}") }, 1000)
         Gecko.session?.setActive(true)

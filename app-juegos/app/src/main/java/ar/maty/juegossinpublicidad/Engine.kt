@@ -192,6 +192,14 @@ object Engine {
             try { mainPort?.postMessage(JSONObject().put("mini", asMini)) } catch (_: Exception) {}
         }
     }
+    /** Modo "solo el reproductor" (también para la ventanita flotante, donde YouTube pausa igual que en la miniatura). */
+    fun setMini(on: Boolean) {
+        if (mini == on) return
+        mini = on
+        AppLog.i("Modo reproductor chico: $on")
+        try { mainPort?.postMessage(JSONObject().put("mini", on)) } catch (_: Exception) {}
+    }
+
     fun detach(v: GeckoView) {
         if (holder === v) { try { v.releaseSession() } catch (_: Exception) {}; holder = null }
     }
