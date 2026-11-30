@@ -257,6 +257,20 @@ class MainActivity : Activity() {
     private fun addMiniPlayer() {
         val p = MiniPlayer(this, { render() }, listOf<Pair<String, () -> Unit>>("Ir a Mi música" to { startActivity(Intent(this, MusicActivity::class.java)) }))
         player = p
+        // Video de YouTube: se ve el video en miniatura arriba de los controles (tocarlo lo agranda).
+        if (!Music.isMusic() && !YouTubeActivity.inPip && Gecko.session != null) {
+            val frame = android.widget.FrameLayout(this).apply {
+                clipToOutline = true
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18 * resources.displayMetrics.density; setColor(Color.BLACK) }
+            }
+            val gv = org.mozilla.geckoview.GeckoView(this)
+            frame.addView(gv, android.widget.FrameLayout.LayoutParams(-1, -1))
+            frame.addView(android.view.View(this).apply { setOnClickListener { openYouTube() } }, android.widget.FrameLayout.LayoutParams(-1, -1))
+            val w = resources.displayMetrics.widthPixels - dp(16) * 2 - dp(10)
+            col.addView(frame, LinearLayout.LayoutParams(-1, w * 9 / 16).apply { bottomMargin = dp(8); marginStart = dp(5); marginEnd = dp(5) })
+            miniVideo = gv
+            Engine.attach(gv, true)
+        }
         col.addView(p.view, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16); marginStart = dp(5); marginEnd = dp(5) })
     }
 

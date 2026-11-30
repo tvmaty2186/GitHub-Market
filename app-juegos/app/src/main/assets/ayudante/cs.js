@@ -89,9 +89,11 @@
 
     // Respaldo del bloqueador: si igual se cuela un anuncio en el video, se saltea al instante y sin sonido.
     let mutedByUs = false;
+    // Solo cuenta como anuncio si el reproductor lo marca Y se ven los carteles del anuncio (así nunca toca un video normal).
     const isAd = () => {
       const p = document.getElementById("movie_player");
-      return !!(p && (p.classList.contains("ad-showing") || p.classList.contains("ad-interrupting")));
+      if (!p || !p.classList.contains("ad-showing")) return false;
+      return !!p.querySelector(".ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ytp-ad-text, .ytp-ad-preview-container, .ytp-ad-duration-remaining, .ytp-ad-badge, .ytp-ad-simple-ad-badge");
     };
     const skipAds = () => {
       try {
@@ -100,7 +102,8 @@
         if (isAd()) {
           if (v) {
             if (!v.muted) { v.muted = true; mutedByUs = true; }
-            if (isFinite(v.duration) && v.duration > 0 && v.currentTime < v.duration - 0.2) v.currentTime = v.duration - 0.1;
+            // los anuncios duran poco: nunca adelanta algo largo
+            if (isFinite(v.duration) && v.duration > 0 && v.duration <= 120 && v.currentTime < v.duration - 0.2) v.currentTime = v.duration - 0.1;
             if (v.paused) v.play().catch(() => {});
           }
           document.querySelectorAll(".ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-skip-button-container button, button.ytp-ad-skip-button-slot")
