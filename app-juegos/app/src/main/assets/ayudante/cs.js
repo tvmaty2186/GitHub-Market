@@ -81,10 +81,36 @@
           const a = document.querySelector("a.ytp-title-link[href*='v=']");
           if (a) id = new URL(a.href, location.href).searchParams.get("v");
         }
+        if (isAd()) return;
         if (id && id !== last) { last = id; console.log("[Ayudante] sonando " + id); port.postMessage({ id: id }); }
       } catch (e) {}
     };
     setInterval(report, 1500);
+
+    // Respaldo del bloqueador: si igual se cuela un anuncio en el video, se saltea al instante y sin sonido.
+    let mutedByUs = false;
+    const isAd = () => {
+      const p = document.getElementById("movie_player");
+      return !!(p && (p.classList.contains("ad-showing") || p.classList.contains("ad-interrupting")));
+    };
+    const skipAds = () => {
+      try {
+        const p = document.getElementById("movie_player");
+        const v = p && p.querySelector("video");
+        if (isAd()) {
+          if (v) {
+            if (!v.muted) { v.muted = true; mutedByUs = true; }
+            if (isFinite(v.duration) && v.duration > 0 && v.currentTime < v.duration - 0.2) v.currentTime = v.duration - 0.1;
+            if (v.paused) v.play().catch(() => {});
+          }
+          document.querySelectorAll(".ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-skip-button-container button, button.ytp-ad-skip-button-slot")
+            .forEach((b) => { try { b.click(); } catch (e) {} });
+        } else if (mutedByUs && v) { v.muted = false; mutedByUs = false; }
+        // carteles de anuncio encima del video
+        document.querySelectorAll(".ytp-ad-overlay-close-button").forEach((b) => { try { b.click(); } catch (e) {} });
+      } catch (e) {}
+    };
+    setInterval(skipAds, 250);
 
     // Página de búsqueda (la usa el auto): junta los resultados y se los manda a la app una sola vez.
     if (/^\/(search|results)/.test(location.pathname)) {
