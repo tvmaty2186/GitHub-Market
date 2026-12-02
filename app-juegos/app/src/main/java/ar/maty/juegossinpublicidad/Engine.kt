@@ -374,8 +374,27 @@ object MediaHub {
 
     private fun create(c: Context) = android.media.session.MediaSession(c, "JuegosSinPublicidad").apply {
         setCallback(object : android.media.session.MediaSession.Callback() {
+            // Qué botón llegó y de dónde (auriculares, auto, otra app): queda en el reporte.
+            override fun onMediaButtonEvent(i: android.content.Intent): Boolean {
+                val k = if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(android.content.Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java)
+                        else @Suppress("DEPRECATION") i.getParcelableExtra<android.view.KeyEvent>(android.content.Intent.EXTRA_KEY_EVENT)
+                if (k?.action == android.view.KeyEvent.ACTION_DOWN) AppLog.i("Botón multimedia: ${android.view.KeyEvent.keyCodeToString(k.keyCode)}")
+                return super.onMediaButtonEvent(i)
+            }
+
             override fun onPlay() {
                 AppLog.i("Botón play (auto/notificación)")
+                if (Gecko.playing) return
+                // Si al mismo tiempo otra app empieza a grabar o usar el sonido (por ejemplo, un audio de WhatsApp),
+                // ese "play" no lo pidió la persona: se ignora. Se espera un instante para saberlo.
+                val t = SystemClock.elapsedRealtime()
+                Handler(Looper.getMainLooper()).postDelayed({
+                    if (Foco.lostAt >= t - 500 || recording(c)) AppLog.i("Play ignorado: otra app está grabando o usando el sonido")
+                    else doPlay()
+                }, 700)
+            }
+
+            private fun doPlay() {
                 when {
                     Gecko.media != null -> Engine.play()
                     Gecko.resume != null -> Engine.resume(c)
@@ -425,6 +444,11 @@ object MediaHub {
     }
 
     fun liked(c: Context) = Music.current()?.let { Music.isFavorite(c, it.id) } ?: false
+
+    /** ¿Alguna app está grabando con el micrófono ahora? */
+    private fun recording(c: Context) = try {
+        (c.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).activeRecordingConfigurations.isNotEmpty()
+    } catch (_: Exception) { false }
 
     private var lastHist: String? = null
 
@@ -480,6 +504,8 @@ object MediaHub {
 object Foco {
     private var req: android.media.AudioFocusRequest? = null
     private var resumeOnGain = false
+    /** Cuándo otra app tomó el sonido por última vez. */
+    @Volatile var lostAt = 0L
 
     fun take(c: Context) {
         if (req != null) return
@@ -490,6 +516,10 @@ object Foco {
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
             .setWillPauseWhenDucked(false)
             .setOnAudioFocusChangeListener({ ch ->
+                when (ch) {
+                    android.media.AudioManager.AUDIOFOCUS_LOSS, android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ->
+                        lostAt = SystemClock.elapsedRealtime()
+                }
                 when (ch) {
                     android.media.AudioManager.AUDIOFOCUS_LOSS -> {
                         AppLog.i("Foco de audio: lo tomó otra app, pausa"); resumeOnGain = false; Engine.pause(); release(c)
