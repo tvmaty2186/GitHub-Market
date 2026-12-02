@@ -85,8 +85,9 @@ class TvActivity : Activity() {
             text = "Juegos sin\npublicidad"; setTextColor(Color.WHITE); textSize = 20f; typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(12), 0, 0, dp(28))
         })
-        val names = listOf("Inicio" to R.drawable.ic_home, "Buscar" to R.drawable.ic_search, "Música" to R.drawable.ic_note_white,
-            "Juegos" to R.drawable.ic_games, "Ajustes" to R.drawable.ic_settings, "YouTube TV" to R.drawable.ic_play_white)
+        // En la tele: solo YouTube (sin juegos ni música).
+        val names = listOf("Inicio" to R.drawable.ic_home, "Buscar" to R.drawable.ic_search,
+            "YouTube TV" to R.drawable.ic_play_white, "Ajustes" to R.drawable.ic_settings)
         names.forEachIndexed { i, (n, ic) ->
             val tv = TextView(this).apply {
                 text = n; textSize = 22f; setTextColor(Color.WHITE)
@@ -139,9 +140,7 @@ class TvActivity : Activity() {
     private fun refresh() { val s = section; section = -1; show(s) }
 
     private fun show(i: Int, enter: Boolean = false) {
-        if (i == 3 && enter) { startActivity(Intent(this, MainActivity::class.java).putExtra("galeria", true)); return }
-        if (i == 4 && enter) { startActivity(Intent(this, ParentActivity::class.java)); return }
-        if (i == 5 && enter) { openYoutubeTv(); return }
+        if (i == 2 && enter) { openYoutubeTv(); return }
         if (i == section) { if (enter) content.getChildAt(0)?.let { focusFirst(content) }; return }
         section = i
         railItems.forEachIndexed { k, v -> v.isSelected = k == i }
@@ -149,10 +148,8 @@ class TvActivity : Activity() {
         when (i) {
             0 -> home()
             1 -> search()
-            2 -> music()
-            3 -> games()
-            4 -> settings()
-            5 -> youtubeTv()
+            2 -> youtubeTv()
+            3 -> settings()
         }
         scroll.scrollTo(0, 0)
         if (enter) content.post { focusFirst(content) }
@@ -247,14 +244,12 @@ class TvActivity : Activity() {
     private fun home() {
         content.addView(title("Inicio", 34f))
         if (Gecko.title != null) {
-            content.addView(pill("Sonando ahora: " + Gecko.title, R.drawable.ic_play_white, red = true) {
-                startActivity(Intent(this, TvPlayerActivity::class.java))
+            content.addView(pill("Seguir viendo: " + Gecko.title, R.drawable.ic_play_white, red = true) {
+                startActivity(Intent(this, YouTubeActivity::class.java))
             }.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
         }
         Music.history(this, "hv").takeIf { it.isNotEmpty() }?.let { addCards(row("Seguir mirando"), it, video = true) { t -> playVideo(this, t) } }
-        Music.history(this, "hm").takeIf { it.isNotEmpty() }?.let { addCards(row("Escuchado hace poco"), it) { t -> playMusic(this, t) } }
-        Music.favorites(this).takeIf { it.isNotEmpty() }?.let { favs -> addCards(row("Me gusta"), favs) { t -> playMusic(this, t, favs) } }
-        topics().forEach { (q, videos) ->
+        topics().filter { it.second }.forEach { (q, videos) ->
             val line = row(q, if (videos) "Videos" else "Música")
             fun fill(l: List<Track>) {
                 line.removeAllViews()
@@ -283,7 +278,7 @@ class TvActivity : Activity() {
         content.addView(title("Buscar", 34f))
         val box = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val q = EditText(this).apply {
-            hint = "Escribí qué querés ver o escuchar"; setHintTextColor(TEXT2); setTextColor(Color.WHITE); textSize = 22f
+            hint = "Escribí qué video querés ver"; setHintTextColor(TEXT2); setTextColor(Color.WHITE); textSize = 22f
             setSingleLine(); imeOptions = EditorInfo.IME_ACTION_SEARCH
             setPadding(dp(22), dp(16), dp(22), dp(16))
             background = StateListDrawable().apply {
@@ -298,7 +293,6 @@ class TvActivity : Activity() {
         content.addView(box)
         val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(18), 0, dp(8)) }
         btns.addView(pill("Buscar videos", R.drawable.ic_play_white, red = true) { run(true) })
-        btns.addView(pill("Buscar música", R.drawable.ic_note_white) { run(false) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(16) })
         content.addView(btns)
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(results)
@@ -407,8 +401,6 @@ class TvActivity : Activity() {
         content.addView(title("Ajustes", 34f))
         content.addView(note("Versión " + Updater.versionName(this)))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(pill("Configuración", R.drawable.ic_settings) { startActivity(Intent(this, ParentActivity::class.java)) },
-            LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(14) })
         col.addView(pill("Buscar actualizaciones", R.drawable.ic_shield) { Updater.check(this, true) },
             LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(14) })
         col.addView(pill("Reporte de errores (con el celular)", R.drawable.ic_alert, red = true) { ReporteQr.show(this) },
@@ -424,7 +416,7 @@ class TvActivity : Activity() {
 
     private fun topics(): List<Pair<String, Boolean>> {
         val raw = prefs().getString("temas", null)
-            ?: return listOf("Videos para chicos" to true, "Éxitos del momento" to false)
+            ?: return listOf("Videos para chicos" to true, "Dibujos animados" to true)
         val a = JSONArray(raw)
         return List(a.length()) { a.getJSONObject(it).let { o -> o.getString("q") to o.getBoolean("v") } }
     }
