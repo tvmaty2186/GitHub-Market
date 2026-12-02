@@ -174,7 +174,7 @@
       };
       const tick = () => {
         const r = grab();
-        if (r.length > 0 || ++tries > 30) { port.postMessage({ search: r }); return; }
+        if (r.length > 0 || ++tries > 100) { port.postMessage({ search: r }); return; }
         setTimeout(tick, 400);
       };
       setTimeout(tick, 800);

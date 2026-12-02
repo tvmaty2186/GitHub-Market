@@ -76,7 +76,9 @@ object Music {
     // ---------- videos (YouTube): solo se pueden bloquear; nada de Me gusta ni listas ----------
 
     /** true si lo que suena es de YouTube Music; false si es un video de YouTube. */
-    fun isMusic() = Gecko.currentUrl?.contains("music.youtube") == true
+    /** En la tele la música también suena por YouTube común (más liviano): se recuerda si lo que suena es "música". */
+    @Volatile var tvMusic = false
+    fun isMusic() = if (Tv.on) tvMusic else Gecko.currentUrl?.contains("music.youtube") == true
 
     fun blockedVideos(c: Context) = readList(c, "bloqv")
     fun isBlockedVideo(c: Context, id: String?) = id != null && blockedVideos(c).any { it.id == id }
@@ -189,8 +191,8 @@ object Music {
 
     const val MUSIC_HOME = "https://music.youtube.com/"
 
-    fun oneUrl(id: String) = "https://music.youtube.com/watch?v=$id"
-    fun mixUrl(id: String) = "https://music.youtube.com/watch?v=$id&list=RDAMVM$id"
+    fun oneUrl(id: String) = if (Tv.on) "https://m.youtube.com/watch?v=$id" else "https://music.youtube.com/watch?v=$id"
+    fun mixUrl(id: String) = if (Tv.on) "https://m.youtube.com/watch?v=$id&list=RD$id" else "https://music.youtube.com/watch?v=$id&list=RDAMVM$id"
 
     /** Varios temas seguidos como lista (máx. 50), salteando bloqueados; opcionalmente arrancando por uno. */
     fun allUrl(c: Context, tracks: List<Track>, shuffle: Boolean, startId: String? = null): String {

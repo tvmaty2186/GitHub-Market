@@ -37,9 +37,12 @@ class TvActivity : Activity() {
 
         /** Resultados de las filas de Inicio, para no buscar de nuevo cada vez. */
         private val cache = HashMap<String, List<Track>>()
+        /** Búsquedas de Inicio que ya están en camino (la tele es lenta: no se piden dos veces). */
+        private val pending = HashSet<String>()
         private const val REQ_VOZ = 41
 
         fun playVideo(c: Context, t: Track) {
+            Music.tvMusic = false
             Music.addHistory(c, "hv", t)
             c.startActivity(Intent(c, YouTubeActivity::class.java)
                 .putExtra("url", "https://m.youtube.com/watch?v=${t.id}&tvfull=1")
@@ -48,6 +51,7 @@ class TvActivity : Activity() {
 
         /** Un tema suelto arranca un mix (sigue con parecidos); si viene de una lista, sigue con la lista. */
         fun playMusic(c: Context, t: Track, list: List<Track>? = null, shuffle: Boolean = false) {
+            Music.tvMusic = true
             Music.addHistory(c, "hm", t)
             val url = if (list != null && list.size > 1) Music.allUrl(c, list, shuffle, t.id) else Music.mixUrl(t.id)
             Engine.load(c, url)
@@ -252,7 +256,10 @@ class TvActivity : Activity() {
             val line = row(q, if (videos) "Videos" else "Música")
             fun fill(l: List<Track>) {
                 line.removeAllViews()
-                if (l.isEmpty()) line.addView(note("No se encontró nada. Revisá la conexión."))
+                if (l.isEmpty()) {
+                    line.addView(note("No cargó (la tele tardó demasiado).  "))
+                    line.addView(pill("Reintentar") { cache.remove("$videos|$q"); refresh() })
+                }
                 addCards(line, l, videos) { t -> if (videos) playVideo(this, t) else playMusic(this, t) }
                 line.addView(pill("Quitar de Inicio") { removeTopic(q, videos); refresh() }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_VERTICAL })
             }
@@ -260,7 +267,11 @@ class TvActivity : Activity() {
             val c = cache[key]
             if (c != null) fill(c) else {
                 line.addView(note("Cargando…"))
-                Engine.search(this, q, videos) { l -> if (l.isNotEmpty()) cache[key] = l; if (!isFinishing) fill(l) }
+                if (pending.add(key)) Engine.search(this, q, videos) { l ->
+                    pending.remove(key)
+                    cache[key] = l
+                    if (!isFinishing && line.isAttachedToWindow) fill(l)   // se completa la fila sin mover el foco
+                }
             }
         }
         content.addView(note("Para sumar una fila: buscá algo y tocá \"Fijar en Inicio\".").apply { setPadding(0, dp(24), 0, 0) })

@@ -345,7 +345,7 @@ object Engine {
         AppLog.i("Buscar ${if (p.videos) "videos" else "música"}: $query")
         Gecko.runtime(app)   // arranca el motor si todavía no estaba (en la tele nadie lo había prendido)
         main.removeCallbacks(searchTimeout)
-        main.postDelayed(searchTimeout, 15000)
+        main.postDelayed(searchTimeout, 45000)   // en la tele las páginas tardan mucho más
         Gecko.whenReady {
             main.post {
                 val s = searchSession ?: GeckoSession().also { ss ->
@@ -362,7 +362,7 @@ object Engine {
                 }
                 s.loadUri(when {
                     query == HOME -> "https://music.youtube.com/?jsphome=1"
-                    p.videos -> "https://m.youtube.com/results?search_query=" + android.net.Uri.encode(query)
+                    p.videos || Tv.on -> "https://m.youtube.com/results?search_query=" + android.net.Uri.encode(query)
                     else -> "https://music.youtube.com/search?q=" + android.net.Uri.encode(query)
                 })
             }
