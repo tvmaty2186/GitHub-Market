@@ -86,7 +86,7 @@ class TvActivity : Activity() {
             setPadding(dp(12), 0, 0, dp(28))
         })
         val names = listOf("Inicio" to R.drawable.ic_home, "Buscar" to R.drawable.ic_search, "Música" to R.drawable.ic_note_white,
-            "Juegos" to R.drawable.ic_games, "Ajustes" to R.drawable.ic_settings)
+            "Juegos" to R.drawable.ic_games, "Ajustes" to R.drawable.ic_settings, "YouTube TV" to R.drawable.ic_play_white)
         names.forEachIndexed { i, (n, ic) ->
             val tv = TextView(this).apply {
                 text = n; textSize = 22f; setTextColor(Color.WHITE)
@@ -141,6 +141,7 @@ class TvActivity : Activity() {
     private fun show(i: Int, enter: Boolean = false) {
         if (i == 3 && enter) { startActivity(Intent(this, MainActivity::class.java).putExtra("galeria", true)); return }
         if (i == 4 && enter) { startActivity(Intent(this, ParentActivity::class.java)); return }
+        if (i == 5 && enter) { openYoutubeTv(); return }
         if (i == section) { if (enter) content.getChildAt(0)?.let { focusFirst(content) }; return }
         section = i
         railItems.forEachIndexed { k, v -> v.isSelected = k == i }
@@ -151,6 +152,7 @@ class TvActivity : Activity() {
             2 -> music()
             3 -> games()
             4 -> settings()
+            5 -> youtubeTv()
         }
         scroll.scrollTo(0, 0)
         if (enter) content.post { focusFirst(content) }
@@ -384,6 +386,21 @@ class TvActivity : Activity() {
                 startActivity(Intent(this@TvActivity, MainActivity::class.java).putExtra("galeria", true))
             })
         })
+    }
+
+    /** Prueba: la pantalla de YouTube hecha para televisores (se maneja con el control). */
+    private fun youtubeTv() {
+        content.addView(title("YouTube TV", 34f))
+        content.addView(note("La pantalla de YouTube para televisores, con su propio inicio, búsqueda y tu cuenta. " +
+            "Se maneja con las flechas y OK. Para salir, apretá Atrás dos veces seguidas."))
+        content.addView(LinearLayout(this).apply {
+            addView(pill("Abrir YouTube TV", R.drawable.ic_play_white, red = true) { openYoutubeTv() })
+        })
+    }
+
+    private fun openYoutubeTv() {
+        Music.tvMusic = false
+        startActivity(Intent(this, YouTubeActivity::class.java).putExtra("url", "https://www.youtube.com/tv"))
     }
 
     private fun settings() {

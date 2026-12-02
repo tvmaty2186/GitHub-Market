@@ -250,7 +250,29 @@ class YouTubeActivity : Activity() {
     }
 
     /** Control remoto en la tele: OK pausa, izquierda/derecha atrasan/adelantan 10 segundos. */
+    /** ¿Está abierta la pantalla de YouTube para TV? Ahí las teclas del control las maneja la página. */
+    private fun ytTv() = Gecko.currentUrl?.contains("youtube.com/tv") == true
+    private var lastBack = 0L
+
     override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
+        if (Tv.on && ytTv()) {
+            if (e.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+                if (e.action == android.view.KeyEvent.ACTION_UP) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastBack < 1500) { Gecko.media?.pause(); finish() }
+                    else {
+                        lastBack = now
+                        // Atrás = tecla Escape para la página (así vuelve en sus menús)
+                        gecko.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ESCAPE))
+                        gecko.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ESCAPE))
+                        aviso("Atrás otra vez para salir")
+                    }
+                }
+                return true
+            }
+            if (!gecko.hasFocus()) gecko.requestFocus()
+            return super.dispatchKeyEvent(e)
+        }
         if (Tv.on && e.action == android.view.KeyEvent.ACTION_DOWN) {
             val m = Gecko.media
             when (e.keyCode) {
