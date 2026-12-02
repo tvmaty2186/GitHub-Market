@@ -22,11 +22,12 @@ object Tv {
     /** En la tele, dibuja las páginas con el procesador en vez de la placa de video: más compatible. */
     fun settings(c: android.content.Context): org.mozilla.geckoview.GeckoRuntimeSettings {
         val b = org.mozilla.geckoview.GeckoRuntimeSettings.Builder()
-        if (on) {
-            val f = java.io.File(c.filesDir, "gecko-tv.yaml")
-            f.writeText("prefs:\n  gfx.webrender.software: true\n  gfx.webrender.force-disabled: false\n  layers.acceleration.disabled: true\n  media.hardware-video-decoding.enabled: true\n")
-            b.configFilePath(f.absolutePath)
-        }
+        // Que la música pueda arrancar aunque la app esté de fondo (por ejemplo, elegida desde Android Auto).
+        var prefs = "prefs:\n  media.block-autoplay-until-in-foreground: false\n  media.autoplay.default: 0\n  media.autoplay.blocking_policy: 0\n"
+        if (on) prefs += "  gfx.webrender.software: true\n  gfx.webrender.force-disabled: false\n  layers.acceleration.disabled: true\n  media.hardware-video-decoding.enabled: true\n"
+        val f = java.io.File(c.filesDir, "gecko-config.yaml")
+        f.writeText(prefs)
+        b.configFilePath(f.absolutePath)
         return b.build()
     }
 

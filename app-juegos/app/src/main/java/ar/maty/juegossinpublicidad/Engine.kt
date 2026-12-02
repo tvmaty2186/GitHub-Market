@@ -75,6 +75,7 @@ object Engine {
                 Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = SystemClock.elapsedRealtime()
                 Gecko.media = mediaSession; Gecko.playing = true; Gecko.playUrl = Gecko.currentUrl; Gecko.resume = null
                 AppLog.i("Video: reproduciendo")
+                Foco.take(app)
                 PlayerService.show(app); MediaHub.publish(app)
             }
             override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
@@ -150,7 +151,7 @@ object Engine {
     }
 
     /** Play/pausa. Con el video en miniatura, la página no deja pausar por su cuenta: la orden va directo al video. */
-    fun play() { if (mini) post("play") else Gecko.media?.play() }
+    fun play() { val m = Gecko.media; if (mini || m == null) post("play") else m.play() }
     fun pause() { if (mini) post("pause") else Gecko.media?.pause() }
     fun toggle() { if (Gecko.playing) pause() else play() }
     private fun post(cmd: String) {
@@ -207,7 +208,36 @@ object Engine {
     /** Abre una dirección en el motor, haya o no pantalla de YouTube abierta. */
     fun load(c: Context, url: String) {
         val s = session(c)
-        Gecko.whenReady { main.post { AppLog.i("Cargar: ${url.take(100)}"); Tv.prep(s, url); s.loadUri(url) } }
+        Gecko.whenReady { main.post {
+            AppLog.i("Cargar: ${url.take(100)}"); Tv.prep(s, url)
+            s.setActive(true)   // aunque no haya ninguna pantalla abierta (auto, fondo)
+            s.loadUri(url)
+            if (url.contains("watch")) kick()
+        } }
+    }
+
+    /** Prende el motor de antemano (al conectar Android Auto), así responde al instante. */
+    fun warm(c: Context) {
+        val s = session(c)
+        Gecko.whenReady { main.post { s.setActive(true); AppLog.i("Motor listo para el auto") } }
+    }
+
+    /**
+     * Si se eligió algo sin tocar la pantalla del celular (desde el auto), la página puede quedar sin arrancar:
+     * le da play directo al video unas veces hasta que suene (máximo 20 segundos).
+     */
+    private var kickUntil = 0L
+    private val kicker = object : Runnable {
+        override fun run() {
+            if (Gecko.playing || SystemClock.elapsedRealtime() > kickUntil) return
+            AppLog.i("Arrancar reproducción (sin toque en pantalla)")
+            post("play")
+            main.postDelayed(this, 1500)
+        }
+    }
+    fun kick() {
+        kickUntil = SystemClock.elapsedRealtime() + 20000
+        main.removeCallbacks(kicker); main.postDelayed(kicker, 2000)
     }
 
     /** Llega el id del tema que suena: lo guarda y, si está bloqueado, pasa al siguiente. */
@@ -291,7 +321,15 @@ object MediaHub {
 
     private fun create(c: Context) = android.media.session.MediaSession(c, "JuegosSinPublicidad").apply {
         setCallback(object : android.media.session.MediaSession.Callback() {
-            override fun onPlay() { if (Gecko.media != null) Engine.play() else Engine.load(c, Music.MUSIC_HOME) }
+            override fun onPlay() {
+                AppLog.i("Botón play (auto/notificación)")
+                when {
+                    Gecko.media != null -> Engine.play()
+                    Gecko.resume != null -> Engine.resume(c)
+                    Gecko.currentUrl?.contains("watch") == true -> Engine.play()   // ya hay algo cargado: que suene, no borrarlo
+                    else -> AppLog.i("Nada cargado para reproducir")
+                }
+            }
             override fun onPause() { Engine.pause() }
             override fun onSkipToNext() { Engine.next() }
             override fun onSkipToPrevious() { Engine.prev() }
@@ -345,5 +383,49 @@ object MediaHub {
             b.addCustomAction(St.CustomAction.Builder("stop", "Detener", R.drawable.ic_stop).build())
         }
         s.setPlaybackState(b.build())
+    }
+}
+
+
+/**
+ * Foco de audio: avisa a Android (y a Android Auto) "ahora suena esta app".
+ * Sin esto el auto no abre el canal de sonido ni le manda los botones.
+ * Si entra una llamada pausa y después sigue; con el GPS baja el volumen solo.
+ */
+object Foco {
+    private var req: android.media.AudioFocusRequest? = null
+    private var resumeOnGain = false
+
+    fun take(c: Context) {
+        if (req != null) return
+        val am = c.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val r = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setWillPauseWhenDucked(false)
+            .setOnAudioFocusChangeListener({ ch ->
+                when (ch) {
+                    android.media.AudioManager.AUDIOFOCUS_LOSS -> {
+                        AppLog.i("Foco de audio: lo tomó otra app, pausa"); resumeOnGain = false; Engine.pause(); release(c)
+                    }
+                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                        AppLog.i("Foco de audio: interrupción (llamada)"); if (Gecko.playing) { resumeOnGain = true; Engine.pause() }
+                    }
+                    android.media.AudioManager.AUDIOFOCUS_GAIN -> {
+                        AppLog.i("Foco de audio: vuelve"); if (resumeOnGain) { resumeOnGain = false; Engine.play() }
+                    }
+                }
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+            .build()
+        val ok = am.requestAudioFocus(r) == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        AppLog.i("Foco de audio pedido: ${if (ok) "concedido" else "negado"}")
+        if (ok) req = r
+    }
+
+    fun release(c: Context) {
+        val r = req ?: return
+        req = null
+        (c.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).abandonAudioFocusRequest(r)
     }
 }

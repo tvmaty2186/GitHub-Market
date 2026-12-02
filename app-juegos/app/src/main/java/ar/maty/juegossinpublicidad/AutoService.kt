@@ -93,6 +93,7 @@ class AutoService : MediaBrowserServiceCompat() {
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot? {
         if (clientPackageName != packageName && clientPackageName !in allowed) return null
         AppLog.i("Auto conectado: $clientPackageName")
+        Engine.warm(this)   // despierta el motor ya, para que lo que elijas en el auto suene al instante
         return BrowserRoot("root", Bundle().apply {
             putBoolean("android.media.browse.SEARCH_SUPPORTED", true)
             putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1)
