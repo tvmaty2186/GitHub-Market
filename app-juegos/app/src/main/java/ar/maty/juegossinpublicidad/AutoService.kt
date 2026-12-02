@@ -34,10 +34,16 @@ object AutoCatalog {
         when {
             parent == "root" -> {
                 val f = Music.favorites(c).size; val l = Music.listNames(c).size
+                out += folder("ytm_home", "Inicio de YouTube Music", "Selección rápida")
+                if (Music.history(c, "hm").isNotEmpty()) out += folder("recent", "Escuchado hace poco", "Tus últimos temas")
                 out += folder("favs", "Me gusta", "$f ${if (f == 1) "tema" else "temas"}")
                 out += folder("lists", "Mis listas", "$l ${if (l == 1) "lista" else "listas"}")
-                out += action("home", "Abrir YouTube Music")
             }
+            parent == "ytm_home" -> {
+                val h = Engine.homeTracks
+                if (h.isNotEmpty()) { out += action("home_all", "▶  Reproducir todo"); h.forEach { out += track(c, "h|${it.id}", it) } }
+            }
+            parent == "recent" -> Music.history(c, "hm").forEach { out += track(c, "s|${it.id}", it) }
             parent == "favs" -> {
                 val favs = Music.favorites(c)
                 if (favs.isNotEmpty()) { out += action("favs_all", "▶  Reproducir todo"); out += action("favs_shuf", "Aleatorio") }
@@ -63,6 +69,8 @@ object AutoCatalog {
         val favs by lazy { Music.favorites(c) }
         when {
             mediaId == "home" -> Engine.load(c, Music.MUSIC_HOME)
+            mediaId == "home_all" -> Engine.load(c, Music.allUrl(c, Engine.homeTracks, false))
+            mediaId.startsWith("h|") -> Engine.load(c, Music.allUrl(c, Engine.homeTracks, false, mediaId.substringAfter("|")))
             mediaId == "favs_all" -> Engine.load(c, Music.allUrl(c, favs, false))
             mediaId == "favs_shuf" -> Engine.load(c, Music.allUrl(c, favs, true))
             mediaId.startsWith("fav|") -> Engine.load(c, Music.allUrl(c, favs, false, mediaId.substringAfter("|")))
@@ -94,6 +102,7 @@ class AutoService : MediaBrowserServiceCompat() {
         if (clientPackageName != packageName && clientPackageName !in allowed) return null
         AppLog.i("Auto conectado: $clientPackageName")
         Engine.warm(this)   // despierta el motor ya, para que lo que elijas en el auto suene al instante
+        Engine.loadHome(this) { notifyChildrenChanged("ytm_home") }   // va leyendo el Inicio de YouTube Music
         return BrowserRoot("root", Bundle().apply {
             putBoolean("android.media.browse.SEARCH_SUPPORTED", true)
             putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1)
@@ -102,6 +111,12 @@ class AutoService : MediaBrowserServiceCompat() {
     }
 
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaItem>>) {
+        // La portada de YouTube Music tarda unos segundos en leerse: se espera y después se muestra.
+        if (parentId == "ytm_home" && Engine.homeTracks.isEmpty()) {
+            result.detach()
+            Engine.loadHome(this) { result.sendResult(AutoCatalog.children(this, parentId)) }
+            return
+        }
         result.sendResult(AutoCatalog.children(this, parentId))
     }
 

@@ -27,7 +27,9 @@ object Engine {
     /** Última lista reproducida (para "aleatorio"). */
     var lastTracks: List<Track>? = null
 
+    private var ctxApp: Context? = null
     fun session(c: Context): GeckoSession {
+        ctxApp = c.applicationContext
         Gecko.session?.let { return it }
         val app = c.applicationContext
         val s = GeckoSession()
@@ -160,6 +162,8 @@ object Engine {
 
     /** Siguiente: en Music lo maneja la página; en videos de YouTube, va al primer video sugerido. */
     fun next() {
+        val c = ctxApp
+        if (queueActive() && c != null) { if (qPos + 1 < queue.size) playQueueAt(c, qPos + 1) else Gecko.media?.nextTrack(); return }
         if (Music.isMusic()) { Gecko.media?.nextTrack(); return }
         AppLog.i("Video siguiente"); skipAt = SystemClock.elapsedRealtime()
         try { mainPort?.postMessage(JSONObject().put("cmd", "next")) } catch (_: Exception) {}
@@ -167,6 +171,11 @@ object Engine {
 
     /** Anterior: si el video ya avanzó, vuelve al principio; si no, al video anterior. */
     fun prev() {
+        val c = ctxApp
+        if (queueActive() && c != null) {
+            if (Gecko.currentMs() > 5000 || qPos == 0) Gecko.media?.seekTo(0.0, false) else playQueueAt(c, qPos - 1)
+            return
+        }
         if (Music.isMusic()) { Gecko.media?.previousTrack(); return }
         if (Gecko.currentMs() > 5000 || !canGoBack) Gecko.media?.seekTo(0.0, false)
         else { AppLog.i("Video anterior"); skipAt = SystemClock.elapsedRealtime(); Gecko.session?.goBack() }
@@ -207,6 +216,7 @@ object Engine {
 
     /** Abre una dirección en el motor, haya o no pantalla de YouTube abierta. */
     fun load(c: Context, url: String) {
+        if (url != queueUrl) { queue = emptyList(); queueUrl = null }   // otra cosa: se termina la fila
         val s = session(c)
         Gecko.whenReady { main.post {
             AppLog.i("Cargar: ${url.take(100)}"); Tv.prep(s, url)
@@ -244,6 +254,13 @@ object Engine {
     fun onTrack(c: Context, id: String) {
         if (id == Gecko.currentId) return
         Gecko.currentId = id
+        // Con una fila propia: si YouTube Music pasó solo a un tema que no es de la fila, sigue con el próximo de la fila.
+        if (queueActive()) {
+            val i = queue.indexOfFirst { it.id == id }
+            if (i >= 0) qPos = i
+            else if (qPos + 1 < queue.size) { playQueueAt(c, qPos + 1); return }
+            else { AppLog.i("Fila terminada; sigue la radio de YouTube Music"); queue = emptyList(); queueUrl = null }
+        }
         AppLog.i("Sonando: $id")
         PlayerService.update(); MediaHub.publish(c)
         if (if (Music.isMusic()) Music.isBlocked(c, id) else Music.isBlockedVideo(c, id)) {
@@ -282,6 +299,39 @@ object Engine {
     }
 
     private var appCtx: Context? = null
+    const val HOME = "__inicio_music__"
+
+    /** Canciones de la portada de YouTube Music (para el menú del auto). Se guardan un rato. */
+    var homeTracks: List<Track> = emptyList(); private set
+    private var homeAt = 0L
+    fun loadHome(c: Context, done: (() -> Unit)? = null) {
+        if (homeTracks.isNotEmpty() && SystemClock.elapsedRealtime() - homeAt < 30 * 60_000) { done?.invoke(); return }
+        search(c, HOME, false) { l ->
+            if (l.isNotEmpty()) { homeTracks = l; homeAt = SystemClock.elapsedRealtime() }
+            AppLog.i("Inicio de YouTube Music para el auto: ${l.size} temas")
+            done?.invoke()
+        }
+    }
+
+    // ---------- fila propia de temas (Me gusta / listas) tocada dentro de YouTube Music ----------
+    // YouTube Music no tiene una dirección para "estos temas en este orden": la app los va poniendo de a uno.
+    private var queue: List<Track> = emptyList()
+    private var qPos = 0
+    private var queueUrl: String? = null
+
+    /** Arma la fila y devuelve la dirección del primer tema (en YouTube Music). */
+    fun startQueue(tracks: List<Track>, startIndex: Int = 0): String {
+        queue = tracks; qPos = startIndex.coerceIn(0, (tracks.size - 1).coerceAtLeast(0))
+        queueUrl = Music.oneUrl(tracks[qPos].id)
+        AppLog.i("Fila de ${tracks.size} temas, empieza en ${qPos + 1}")
+        return queueUrl!!
+    }
+    private fun playQueueAt(c: Context, i: Int) {
+        qPos = i; queueUrl = Music.oneUrl(queue[i].id)
+        AppLog.i("Fila: tema ${i + 1} de ${queue.size}")
+        load(c, queueUrl!!)
+    }
+    private fun queueActive() = queue.isNotEmpty() && Music.isMusic()
 
     private fun run(p: Pedido) {
         ocupado = true
@@ -306,8 +356,11 @@ object Engine {
                         }, "app")
                     }
                 }
-                s.loadUri(if (p.videos) "https://m.youtube.com/results?search_query=" + android.net.Uri.encode(query)
-                    else "https://music.youtube.com/search?q=" + android.net.Uri.encode(query))
+                s.loadUri(when {
+                    query == HOME -> "https://music.youtube.com/?jsphome=1"
+                    p.videos -> "https://m.youtube.com/results?search_query=" + android.net.Uri.encode(query)
+                    else -> "https://music.youtube.com/search?q=" + android.net.Uri.encode(query)
+                })
             }
         }
     }
@@ -327,7 +380,17 @@ object MediaHub {
                     Gecko.media != null -> Engine.play()
                     Gecko.resume != null -> Engine.resume(c)
                     Gecko.currentUrl?.contains("watch") == true -> Engine.play()   // ya hay algo cargado: que suene, no borrarlo
-                    else -> AppLog.i("Nada cargado para reproducir")
+                    else -> {
+                        // Nada elegido: lo último escuchado, si no Me gusta en aleatorio, si no el Inicio de YouTube Music.
+                        val recent = Music.history(c, "hm"); val favs = Music.favorites(c)
+                        when {
+                            recent.isNotEmpty() -> { AppLog.i("Play sin nada: último escuchado"); Engine.load(c, Music.mixUrl(recent[0].id)) }
+                            favs.isNotEmpty() -> { AppLog.i("Play sin nada: Me gusta aleatorio"); Engine.load(c, Music.allUrl(c, favs, true)) }
+                            else -> Engine.loadHome(c) {
+                                if (Engine.homeTracks.isNotEmpty()) { AppLog.i("Play sin nada: Inicio de YouTube Music"); Engine.load(c, Music.allUrl(c, Engine.homeTracks, false)) }
+                            }
+                        }
+                    }
                 }
             }
             override fun onPause() { Engine.pause() }
@@ -336,6 +399,13 @@ object MediaHub {
             override fun onSeekTo(pos: Long) { Gecko.media?.seekTo(pos / 1000.0, false) }
             override fun onStop() { PlayerService.stopPlayback(c) }
             override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) { AutoCatalog.play(c, mediaId) }
+            // "Ok Google, poné X": busca en YouTube Music y arranca con el primer resultado (y temas parecidos)
+            override fun onPlayFromSearch(query: String?, extras: Bundle?) {
+                val q = query?.trim().orEmpty()
+                AppLog.i("Auto: buscar y reproducir \"$q\"")
+                if (q.isEmpty()) { onPlay(); return }
+                Engine.search(c, q) { l -> l.firstOrNull()?.let { Engine.load(c, Music.mixUrl(it.id)) } }
+            }
             override fun onCustomAction(action: String, extras: Bundle?) {
                 when (action) {
                     "stop" -> PlayerService.stopPlayback(c)
@@ -356,8 +426,23 @@ object MediaHub {
 
     fun liked(c: Context) = Music.current()?.let { Music.isFavorite(c, it.id) } ?: false
 
+    private var lastHist: String? = null
+
     fun publish(c: Context) {
         val s = session(c)
+        // Nada cargado: se avisa "vacío" para que Android Auto abra en el menú (listas, Me gusta, buscar) y no en un reproductor vacío.
+        if (Gecko.title == null && Gecko.media == null) {
+            s.setMetadata(null)
+            s.setPlaybackState(St.Builder()
+                .setActions(St.ACTION_PLAY or St.ACTION_PLAY_FROM_MEDIA_ID or St.ACTION_PLAY_FROM_SEARCH)
+                .setState(St.STATE_NONE, 0, 0f).build())
+            return
+        }
+        // Lo que suena en YouTube Music queda en "Escuchado hace poco".
+        val id = Gecko.currentId
+        if (Music.isMusic() && id != null && id != lastHist && Gecko.title != null) {
+            lastHist = id; Music.addHistory(c, "hm", Track(id, Gecko.title ?: "", Gecko.artist ?: ""))
+        }
         val meta = android.media.MediaMetadata.Builder()
             .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, Gecko.title ?: "YouTube sin anuncios")
             .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, Gecko.artist ?: "")
@@ -367,7 +452,7 @@ object MediaHub {
         val like = liked(c)
         val b = St.Builder()
             .setActions(St.ACTION_PLAY or St.ACTION_PAUSE or St.ACTION_PLAY_PAUSE or St.ACTION_SKIP_TO_NEXT or
-                St.ACTION_SKIP_TO_PREVIOUS or St.ACTION_SEEK_TO or St.ACTION_STOP or St.ACTION_PLAY_FROM_MEDIA_ID)
+                St.ACTION_SKIP_TO_PREVIOUS or St.ACTION_SEEK_TO or St.ACTION_STOP or St.ACTION_PLAY_FROM_MEDIA_ID or St.ACTION_PLAY_FROM_SEARCH)
             .setState(if (Gecko.playing) St.STATE_PLAYING else St.STATE_PAUSED, Gecko.positionMs,
                 if (Gecko.playing) Gecko.rate else 0f)
         // Música: Me gusta, listas, mix... Videos de YouTube: solo detener y bloquear.

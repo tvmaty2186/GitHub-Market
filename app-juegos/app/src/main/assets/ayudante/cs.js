@@ -153,7 +153,8 @@
     }, 3000);
 
     // Página de búsqueda (la usa el auto): junta los resultados y se los manda a la app una sola vez.
-    if (/^\/(search|results)/.test(location.pathname)) {
+    // búsqueda, o portada de YouTube Music pedida por la app para el auto (?jsphome=1)
+    if (/^\/(search|results)/.test(location.pathname) || location.search.indexOf("jsphome=1") >= 0) {
       let tries = 0;
       const grab = () => {
         const out = [], seen = new Set();

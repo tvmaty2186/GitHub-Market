@@ -198,10 +198,11 @@ object Music {
         var ids = tracks.filter { !isBlocked(c, it.id) }.map { it.id }
         if (shuffle) ids = ids.shuffled()
         if (startId != null && startId in ids) ids = listOf(startId) + (ids - startId)
-        ids = ids.take(50)
         if (ids.isEmpty()) return MUSIC_HOME
         if (ids.size == 1) return oneUrl(ids[0])
-        return "https://www.youtube.com/watch_videos?video_ids=" + ids.joinToString(",")
+        // Se toca en YouTube Music (no en YouTube): la app va poniendo los temas de la lista uno por uno.
+        val byId = tracks.associateBy { it.id }
+        return Engine.startQueue(ids.mapNotNull { byId[it] })
     }
 
     fun playOne(c: Context, t: Track) = open(c, oneUrl(t.id))
