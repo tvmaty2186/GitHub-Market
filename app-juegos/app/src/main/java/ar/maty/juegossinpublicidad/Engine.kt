@@ -28,6 +28,7 @@ object Engine {
     var lastTracks: List<Track>? = null
 
     private var ctxApp: Context? = null
+    @Volatile private var activations = 0
     fun session(c: Context): GeckoSession {
         ctxApp = c.applicationContext
         Gecko.session?.let { return it }
@@ -55,6 +56,7 @@ object Engine {
         }
         s.mediaSessionDelegate = object : MediaSession.Delegate {
             override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
+                activations++
                 Gecko.media = mediaSession; Gecko.resume = null
                 // después de "siguiente/anterior" el video nuevo arranca solo
                 if (SystemClock.elapsedRealtime() - skipAt < 15000) { AppLog.i("Video nuevo: play"); mediaSession.play() }
@@ -62,11 +64,13 @@ object Engine {
             // La página cambió (por ejemplo de un video a YouTube Music sin elegir nada): lo que sonaba ya no existe.
             override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
                 if (mediaSession != Gecko.media) return
+                val act = activations
                 Gecko.positionMs = Gecko.currentMs(); Gecko.positionAt = SystemClock.elapsedRealtime()
                 Gecko.playing = false
                 // No se borra enseguida: si en un rato aparece el video/tema nuevo, el reproductor sigue en pantalla.
                 main.postDelayed({
-                    if (Gecko.media !== mediaSession || Gecko.title == null) return@postDelayed   // ya llegó lo siguiente
+                    // ya llegó lo siguiente (Gecko a veces reusa la misma sesión: por eso se mira si se volvió a activar o si suena)
+                    if (Gecko.media !== mediaSession || Gecko.title == null || activations != act || Gecko.playing) return@postDelayed
                     Gecko.media = null
                     saveResume()
                     AppLog.i("Se cortó lo que sonaba al cambiar de página; queda para continuar: ${Gecko.resume?.title}")
