@@ -65,4 +65,5 @@ dependencies {
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
     implementation("androidx.core:core:1.19.1")
     implementation("androidx.media:media:1.7.0")
+    implementation("com.google.zxing:core:3.5.3")   // código QR del reporte de errores
 }

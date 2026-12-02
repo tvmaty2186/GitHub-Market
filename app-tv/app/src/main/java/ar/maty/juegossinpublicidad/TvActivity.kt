@@ -383,9 +383,11 @@ class TvActivity : Activity() {
             LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(14) })
         col.addView(pill("Buscar actualizaciones", R.drawable.ic_shield) { Updater.check(this, true) },
             LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(14) })
-        col.addView(pill("Ver diagnóstico", R.drawable.ic_alert) { AppLog.showBig(this) })
+        col.addView(pill("Reporte de errores (con el celular)", R.drawable.ic_alert, red = true) { ReporteQr.show(this) },
+            LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(14) })
+        col.addView(pill("Ver diagnóstico en pantalla", R.drawable.ic_alert) { AppLog.showBig(this) })
         content.addView(col)
-        content.addView(note("Si algo no anda: probalo, volvé acá, tocá \"Ver diagnóstico\" y sacale una foto a la pantalla.").apply { setPadding(0, dp(18), 0, 0) })
+        content.addView(note("Si algo no anda: probalo, volvé acá, tocá \"Reporte de errores\" y escaneá el código con el celular (mismo WiFi).").apply { setPadding(0, dp(18), 0, 0) })
     }
 
     // ---------- filas fijadas en Inicio ----------
