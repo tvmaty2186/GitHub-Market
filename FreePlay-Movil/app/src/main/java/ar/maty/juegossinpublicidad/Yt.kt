@@ -67,8 +67,8 @@ object Yt {
         return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, (t / 60) % 60, t % 60) else "%d:%02d".format(t / 60, t % 60)
     }
 
-    private fun temas(g: MediaGroup?): List<Track> =
-        g?.mediaItems?.mapNotNull { if ((it.isShorts && !Ajustes.shorts) || it.isUpcoming) null else track(it) }?.distinctBy { it.id } ?: emptyList()
+    private fun temas(g: MediaGroup?, conShorts: Boolean = Ajustes.shorts): List<Track> =
+        g?.mediaItems?.mapNotNull { if ((it.isShorts && !conShorts) || it.isUpcoming) null else track(it) }?.distinctBy { it.id } ?: emptyList()
 
     /** DeArrow: cambia los títulos clickbait por los que escribió la comunidad (si está prendido). */
     private fun sinClickbait(l: List<Track>): List<Track> {
@@ -283,5 +283,15 @@ object Yt {
     /** Historial de YouTube de la cuenta (con sesión). */
     fun historial(c: Context, cb: (List<Track>) -> Unit) = fondo(c, "historial", emptyList(), {
         temas(servicio.contentService.history)
+    }, cb)
+
+    /** Shorts (videos cortos). Si YouTube no los manda sin cuenta, se buscan. */
+    fun shorts(c: Context, cb: (List<Track>) -> Unit) = fondo(c, "shorts", emptyList(), {
+        var l = try {
+            temas(servicio.contentService.shortsObserve.timeout(20, java.util.concurrent.TimeUnit.SECONDS).blockingFirst(), conShorts = true)
+        } catch (e: Throwable) { emptyList() }
+        if (l.isEmpty()) l = servicio.contentService.getSearch("#shorts", SearchOptions.TYPE_VIDEO).orEmpty()
+            .flatMap { temas(it, conShorts = true) }.distinctBy { it.id }
+        sinClickbait(l)
     }, cb)
 }

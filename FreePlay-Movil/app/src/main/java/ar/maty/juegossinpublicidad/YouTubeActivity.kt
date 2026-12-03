@@ -55,6 +55,10 @@ class YouTubeActivity : Activity() {
 
     private var fullScreen = false
     private var capChip: TextView? = null
+    private lateinit var nav: LinearLayout
+    private val navBtns = ArrayList<Pair<ImageView, TextView>>()
+    /** Botón de abajo elegido: 0 Inicio · 1 Shorts · 2 Historial · 3 Tú (-1: una búsqueda u otra lista). */
+    private var tabSel = 0
     /** Qué muestra la lista: resultados de una búsqueda (si hay) o, si no, los sugeridos / el inicio. */
     private var busqueda: String? = null
     private var resultados: List<Track> = emptyList()
@@ -147,6 +151,29 @@ class YouTubeActivity : Activity() {
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(6), dp(12), dp(40)) }
         scroll = ScrollView(this).apply { addView(list) }
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // ----- barra de abajo, como la de YouTube: Inicio · Shorts · Historial · Tú -----
+        nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#0F0F0F")); setPadding(0, dp(6), 0, dp(6))
+            elevation = dp(8).toFloat()
+        }
+        listOf(R.drawable.ic_home to "Inicio", R.drawable.ic_shorts to "Shorts",
+               R.drawable.ic_history to "Historial", R.drawable.ic_person to "Tú").forEachIndexed { i, (icon, label) ->
+            val b = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                isClickable = true
+                foreground = android.util.TypedValue().let { v -> theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, v, true); getDrawable(v.resourceId) }
+                setOnClickListener { pestana(i) }
+            }
+            val iv = ImageView(this).apply { setImageResource(icon) }
+            val tv = TextView(this).apply { text = label; textSize = 11f; gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) }
+            b.addView(iv, LinearLayout.LayoutParams(dp(26), dp(26)))
+            b.addView(tv)
+            navBtns += iv to tv
+            nav.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        outer.addView(nav, LinearLayout.LayoutParams(-1, -2))
         setContentView(outer)
 
         manejar(intent)
@@ -170,6 +197,7 @@ class YouTubeActivity : Activity() {
         if (q.isEmpty()) return
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(search.windowToken, 0)
         search.clearFocus()
+        tabSel = -1
         mostrarLista("Resultados: $q") { cb -> Yt.buscar(this, q, false, cb) }
     }
 
@@ -199,7 +227,51 @@ class YouTubeActivity : Activity() {
 
     private val alCambiar: () -> Unit = { render() }
 
+    private fun pintarBarra() {
+        if (busqueda == null) tabSel = 0
+        navBtns.forEachIndexed { i, (iv, tv) ->
+            val on = i == tabSel
+            iv.setColorFilter(if (on) Color.WHITE else Color.parseColor("#8A8A8A"))
+            tv.setTextColor(if (on) Color.WHITE else Color.parseColor("#8A8A8A"))
+            tv.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    /** Botones de la barra de abajo. */
+    private fun pestana(i: Int) {
+        when (i) {
+            0 -> {   // Inicio
+                tabSel = 0; busqueda = null; search.setText(""); mostrado = ""
+                scroll.smoothScrollTo(0, 0); render()
+            }
+            1 -> { tabSel = 1; mostrarLista("Shorts") { cb -> Yt.shorts(this, cb) } }
+            2 -> {   // Historial: el de la cuenta de YouTube (con sesión) o lo visto en este celular
+                tabSel = 2
+                val local = Music.history(this, "hv")
+                if (Yt.conSesion()) mostrarLista("Historial") { cb -> Yt.historial(this) { l -> cb(l.ifEmpty { local }) } }
+                else mostrarLista("Historial") { cb -> cb(local) }
+            }
+            3 -> tu()
+        }
+        pintarBarra()
+    }
+
+    /** "Tú": la cuenta y lo tuyo de YouTube. */
+    private fun tu() {
+        val cuenta = Yt.cuenta()
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if (cuenta != null) {
+            items += "Suscripciones" to { tabSel = 3; mostrarLista("Suscripciones") { cb -> Yt.suscripciones(this, cb) }; pintarBarra() }
+            items += "Mis listas de YouTube" to { misListas() }
+            items += "Cerrar sesión ($cuenta)" to { cerrarSesion() }
+        } else items += "Iniciar sesión con Google" to { iniciarSesion() }
+        items += "Opciones (calidad, subtítulos, SponsorBlock…)" to { opciones() }
+        android.app.AlertDialog.Builder(this).setTitle(cuenta ?: "Sin sesión iniciada")
+            .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
+    }
+
     private fun render() {
+        pintarBarra()
         val video = Engine.hayAlgo() && !Engine.music
         playerBox.visibility = if (video) View.VISIBLE else View.GONE
         info.visibility = if (video && !fullScreen) View.VISIBLE else View.GONE
@@ -546,7 +618,7 @@ class YouTubeActivity : Activity() {
     private fun setFull(on: Boolean) {
         fullScreen = on
         val visible = if (on || inPip) View.GONE else View.VISIBLE
-        bar.visibility = visible; scroll.visibility = visible
+        bar.visibility = visible; scroll.visibility = visible; nav.visibility = visible
         info.visibility = if (on || inPip || !Engine.hayAlgo() || Engine.music) View.GONE else View.VISIBLE
         fullBtn.visibility = if (inPip) View.GONE else View.VISIBLE
         playerBox.layoutParams = (playerBox.layoutParams as LinearLayout.LayoutParams).apply {
