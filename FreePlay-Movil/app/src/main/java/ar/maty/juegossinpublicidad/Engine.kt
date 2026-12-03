@@ -15,6 +15,7 @@ import com.google.android.exoplayer2.DefaultLoadControl
 import com.google.android.exoplayer2.DefaultRenderersFactory
 import com.google.android.exoplayer2.ExoPlaybackException
 import com.google.android.exoplayer2.ExoPlayerFactory
+import com.google.android.exoplayer2.PlaybackParameters
 import com.google.android.exoplayer2.Player
 import com.google.android.exoplayer2.SimpleExoPlayer
 import com.google.android.exoplayer2.trackselection.AdaptiveTrackSelection
@@ -50,6 +51,11 @@ object Engine {
     var sugeridos: List<Track> = emptyList()
     /** Qué fuente se usó y el último error (para el reporte). */
     var detalle = ""
+    /** Canal, capítulos y comentarios del video actual (llega un poco después). */
+    var info: Detalle? = null
+    /** Partes a saltear del video actual (SponsorBlock), en ms: [inicio, fin]. */
+    private var saltos: List<LongArray> = emptyList()
+    private val salteados = HashSet<Long>()
 
     private var queue: List<Track> = emptyList()
     private var qPos = 0
@@ -73,9 +79,9 @@ object Engine {
         app = c.applicationContext
         Yt.init(c)
         val sel = DefaultTrackSelector(AdaptiveTrackSelection.Factory())
-        // En el celular alcanza con 1080p: menos datos y menos calor.
-        sel.setParameters(sel.buildUponParameters().setMaxVideoSize(1920, 1080).build())
         selector = sel
+        aplicarCalidad()
+        aplicarSubtitulos()
         val p = ExoPlayerFactory.newSimpleInstance(c.applicationContext, DefaultRenderersFactory(c.applicationContext), sel, DefaultLoadControl())
         p.addListener(object : Player.EventListener {
             override fun onPlayerStateChanged(playWhenReady: Boolean, state: Int) {
@@ -86,7 +92,11 @@ object Engine {
                     val d = p.duration
                     if (d != C.TIME_UNSET && d > 0) durationMs = d
                 }
-                if (state == Player.STATE_ENDED) { AppLog.i("Terminó: sigue el próximo"); siguienteSolo(); return }
+                if (state == Player.STATE_ENDED) {
+                    AppLog.i("Terminó: sigue el próximo")
+                    currentId?.let { id -> app?.let { Ajustes.guardarPosicion(it, id, 0, 0) } }   // visto entero: se borra
+                    siguienteSolo(); return
+                }
                 if (antes != playing) { locks(playing); AppLog.i(if (playing) "Reproduciendo" else "Pausa") }
                 avisar()
             }
@@ -98,7 +108,74 @@ object Engine {
             }
         })
         exo = p
+        main.post(reloj)
         return p
+    }
+
+    // ---------- opciones del menú ⋮ ----------
+
+    /** Calidad máxima (en el celular, como mucho 1080p: menos datos y menos calor). */
+    fun aplicarCalidad() {
+        val sel = selector ?: return
+        val alto = Ajustes.calidad.takeIf { it > 0 } ?: 1080
+        sel.setParameters(sel.buildUponParameters().setMaxVideoSize(alto * 16 / 9 + 1, alto).build())
+    }
+
+    /** Velocidad: solo en videos (la música siempre normal). */
+    fun aplicarVelocidad() {
+        exo?.playbackParameters = PlaybackParameters(if (music) 1f else Ajustes.velocidad)
+    }
+
+    /** Subtítulos en el idioma elegido ("" = apagados). */
+    fun aplicarSubtitulos() {
+        val sel = selector ?: return
+        val idioma = Ajustes.subtitulos
+        val b = sel.buildUponParameters()
+            .setPreferredTextLanguage(idioma.ifBlank { null })
+            .setSelectUndeterminedTextLanguage(false)
+        exo?.let { p -> for (i in 0 until p.rendererCount) if (p.getRendererType(i) == C.TRACK_TYPE_TEXT) b.setRendererDisabled(i, idioma.isBlank()) }
+        sel.setParameters(b.build())
+    }
+
+    /** Subtítulos que tiene el video actual: código de idioma y nombre. */
+    fun subtitulosDisponibles(): List<Pair<String, String>> {
+        val p = exo ?: return emptyList()
+        val info = selector?.currentMappedTrackInfo ?: return emptyList()
+        val out = LinkedHashMap<String, String>()
+        for (r in 0 until info.rendererCount) {
+            if (p.getRendererType(r) != C.TRACK_TYPE_TEXT) continue
+            val gs = info.getTrackGroups(r)
+            for (g in 0 until gs.length) for (t in 0 until gs[g].length) {
+                val f = gs[g].getFormat(t)
+                val lang = f.language ?: continue
+                val nombre = f.label?.takeIf { it.isNotBlank() } ?: java.util.Locale(lang).getDisplayLanguage(java.util.Locale("es")).replaceFirstChar { it.uppercase() }
+                out.putIfAbsent(lang, nombre)
+            }
+        }
+        return out.map { it.key to it.value }
+    }
+
+    /** Cada medio segundo: saltear publicidad de youtubers y anotar dónde va el video. */
+    private var ultimoGuardado = 0L
+    private val reloj: Runnable = object : Runnable {
+        override fun run() {
+            main.postDelayed(this, 500)
+            val p = exo ?: return
+            val id = currentId ?: return
+            if (!playing || loading || music) return
+            val pos = p.currentPosition
+            if (Ajustes.sponsor) saltos.firstOrNull { pos >= it[0] && pos < it[1] - 500 && it[0] !in salteados }?.let { s ->
+                salteados += s[0]
+                AppLog.i("SponsorBlock: saltea ${s[0] / 1000}s → ${s[1] / 1000}s")
+                p.seekTo(s[1])
+                app?.let { android.widget.Toast.makeText(it, "Salteé una parte de publicidad del youtuber", android.widget.Toast.LENGTH_SHORT).show() }
+            }
+            val ahora = SystemClock.elapsedRealtime()
+            if (Ajustes.retomar && ahora - ultimoGuardado > 5000) {
+                ultimoGuardado = ahora
+                app?.let { Ajustes.guardarPosicion(it, id, pos, durationMs) }
+            }
+        }
     }
 
     // ---------- pantalla del video ----------
@@ -167,9 +244,12 @@ object Engine {
         val p = player(c)
         val t = queue.getOrNull(qPos) ?: return
         val mio = ++carga
+        // Desde dónde arrancar: donde iba (si es un reintento) o donde lo dejó la última vez.
+        var desde = reintentoEn; reintentoEn = 0L
         currentId = t.id; title = t.title; artist = t.artist; art = null
         durationMs = 0; loading = true; detalle = ""
-        if (!music) sugeridos = emptyList()
+        saltos = emptyList(); salteados.clear()
+        if (!music) { sugeridos = emptyList(); info = null }
         videoActivo(vista != null)
         p.stop()
         p.playWhenReady = true
@@ -180,10 +260,24 @@ object Engine {
         avisar()
 
         Thumbs.bitmap(t.id, true) { b -> if (carga == mio && b != null) { art = b; avisar() } }
-        if (!music) Yt.relacionados(c, t.id) { l ->
-            if (carga != mio) return@relacionados
+        if (!music) Yt.verVideo(c, t.id) { l, d ->
+            if (carga != mio) return@verVideo
             sugeridos = l.filter { !Music.isBlockedVideo(c, it.id) }
+            info = d
             avisar()
+        }
+        if (!music && Ajustes.sponsor) Yt.sponsor(c, t.id) { l ->
+            if (carga != mio) return@sponsor
+            saltos = l
+            if (l.isNotEmpty()) AppLog.i("SponsorBlock: ${l.size} partes para saltear")
+        }
+        // Seguir donde quedó (solo videos, y si no es un reintento)
+        if (!music && Ajustes.retomar && desde == 0L) {
+            val ya = Ajustes.posicion(c, t.id)
+            if (ya > 0) {
+                desde = ya
+                android.widget.Toast.makeText(c, "Sigue donde lo dejaste (${ya / 60000}:%02d)".format((ya / 1000) % 60), android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
         Yt.fondo(c, "pedir video", null, { Yt.servicio.mediaItemService.getFormatInfo(t.id) }) { f ->
             if (carga != mio) return@fondo
@@ -196,7 +290,9 @@ object Engine {
             detalle = "Fuente: ${Fuente.ultimoTipo}"
             p.prepare(src)
             p.playWhenReady = true
-            if (reintentoEn > 0) { p.seekTo(reintentoEn); reintentoEn = 0 }
+            aplicarVelocidad()
+            aplicarSubtitulos()
+            if (desde > 0) p.seekTo(desde)
             avisar()
         }
     }
@@ -283,7 +379,7 @@ object Engine {
         exo?.stop()
         playing = false; loading = false
         title = null; artist = null; art = null; currentId = null; durationMs = 0
-        queue = emptyList(); qPos = 0; sugeridos = emptyList()
+        queue = emptyList(); qPos = 0; sugeridos = emptyList(); info = null; saltos = emptyList()
         locks(false)
         avisar()
     }

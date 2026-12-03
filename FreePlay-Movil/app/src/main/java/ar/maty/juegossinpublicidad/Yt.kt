@@ -15,6 +15,15 @@ import java.util.concurrent.Executors
 /** Una sección con título (por ejemplo "Tendencias" o "Novedades") y sus videos/temas. */
 class Seccion(val titulo: String, val temas: List<Track>)
 
+/** Datos del video que se está viendo: canal, capítulos, comentarios, vistas. */
+class Detalle(
+    val canalId: String?, val canal: String, val comentarios: String?,
+    val capitulos: List<Pair<String, Long>>, val vistas: String, val fecha: String, val descripcion: String,
+)
+
+/** Un comentario (y la clave para ver sus respuestas). */
+class Comentario(val autor: String, val texto: String, val likes: String, val fecha: String, val respuestas: String?, val nResp: String)
+
 /**
  * YouTube sin navegador: usa el motor de SmartTube para buscar, traer el inicio, la música
  * y las listas de temas parecidos. Todo se hace en segundo plano y la respuesta vuelve al hilo principal.
@@ -27,6 +36,7 @@ object Yt {
     fun init(c: Context) {
         if (listo) return
         GlobalPreferences.instance(c.applicationContext)
+        Ajustes.init(c)
         listo = true
     }
 
@@ -58,7 +68,20 @@ object Yt {
     }
 
     private fun temas(g: MediaGroup?): List<Track> =
-        g?.mediaItems?.mapNotNull { if (it.isShorts || it.isUpcoming) null else track(it) }?.distinctBy { it.id } ?: emptyList()
+        g?.mediaItems?.mapNotNull { if ((it.isShorts && !Ajustes.shorts) || it.isUpcoming) null else track(it) }?.distinctBy { it.id } ?: emptyList()
+
+    /** DeArrow: cambia los títulos clickbait por los que escribió la comunidad (si está prendido). */
+    private fun sinClickbait(l: List<Track>): List<Track> {
+        if (!Ajustes.dearrow || l.isEmpty()) return l
+        return try {
+            val datos = servicio.mediaItemService.getDeArrowDataObserve(l.map { it.id })
+                .timeout(8, java.util.concurrent.TimeUnit.SECONDS).toList().blockingGet()
+            val titulos = datos.mapNotNull { d -> d?.title?.takeIf { it.isNotBlank() }?.let { d.videoId to it } }.toMap()
+            l.map { t -> titulos[t.id]?.let { t.copy(title = it) } ?: t }
+        } catch (e: Throwable) { l }
+    }
+
+    private fun seccionesSinClickbait(s: List<Seccion>) = if (!Ajustes.dearrow) s else s.map { Seccion(it.titulo, sinClickbait(it.temas)) }
 
     private fun secciones(gs: List<MediaGroup>?): List<Seccion> =
         gs.orEmpty().mapNotNull { g -> temas(g).takeIf { it.isNotEmpty() }?.let { Seccion(g.title ?: "", it) } }
@@ -70,7 +93,8 @@ object Yt {
         AppLog.i("Buscar ${if (musica) "música" else "videos"}: $q")
         fondo(c, "buscar", emptyList(), {
             val gs = servicio.contentService.getSearch(q, SearchOptions.TYPE_VIDEO)
-            gs.orEmpty().flatMap { temas(it) }.distinctBy { it.id }
+            val l = gs.orEmpty().flatMap { temas(it) }.distinctBy { it.id }
+            if (musica) l else sinClickbait(l)
         }) { l -> AppLog.i("Búsqueda: ${l.size} resultados"); cb(l) }
     }
 
@@ -121,7 +145,7 @@ object Yt {
             "Recetas" to "recetas fáciles",
         ))
         AppLog.i("Inicio de YouTube: ${s.size} secciones")
-        s.distinctBy { it.titulo }
+        seccionesSinClickbait(s.distinctBy { it.titulo })
     }, cb)
 
     private var musicaCache: List<Seccion> = emptyList()
@@ -172,5 +196,92 @@ object Yt {
         val propio = md?.let { Track(id, it.title ?: "", it.author ?: "") }
         if (l.none { it.id == id } && propio != null) l.add(0, propio)
         l.distinctBy { it.id }
+    }, cb)
+
+    // ---------- el video que se está viendo ----------
+
+    /** Sugeridos para después + datos del video (canal, capítulos, comentarios). */
+    fun verVideo(c: Context, id: String, cb: (List<Track>, Detalle?) -> Unit) =
+        fondo<Pair<List<Track>, Detalle?>>(c, "datos del video", emptyList<Track>() to null, {
+            val md = servicio.mediaItemService.getMetadata(id)
+            val l = md?.suggestions.orEmpty().flatMap { temas(it) }.filter { it.id != id }.distinctBy { it.id }
+            val sig = md?.nextVideo?.let { track(it) }
+            val sug = if (sig != null && sig.id != id) listOf(sig) + l.filter { it.id != sig.id } else l
+            val d = md?.let { m ->
+                Detalle(
+                    m.channelId, m.author.orEmpty(), m.commentsKey,
+                    m.chapters.orEmpty().map { (it.title ?: "") to it.startTimeMs },
+                    m.viewCount.orEmpty(), m.publishedDate.orEmpty(), m.description.orEmpty(),
+                )
+            }
+            sinClickbait(sug) to d
+        }) { (l, d) -> cb(l, d) }
+
+    /** Partes a saltear del video (publicidad del youtuber, intro, "suscribite"...), en milisegundos. */
+    fun sponsor(c: Context, id: String, cb: (List<LongArray>) -> Unit) = fondo(c, "SponsorBlock", emptyList(), {
+        val cats = setOf("sponsor", "selfpromo", "interaction", "intro", "outro", "preview")
+        servicio.mediaItemService.getSponsorSegments(id, cats).orEmpty()
+            .filter { it.action == null || it.action == "skip" }
+            .map { longArrayOf(it.startMs, it.endMs) }.filter { it[1] > it[0] }
+    }, cb)
+
+    /** Videos de un canal. */
+    fun canal(c: Context, canalId: String, cb: (List<Track>) -> Unit) = fondo(c, "canal", emptyList(), {
+        sinClickbait(juntar("canal") { servicio.contentService.getChannelObserve(canalId) }.flatMap { it.temas }.distinctBy { it.id })
+    }, cb)
+
+    /** Comentarios (la primera vez con la clave del video; después con la de "ver más" o la de respuestas). */
+    fun comentarios(c: Context, clave: String, cb: (List<Comentario>, String?) -> Unit) =
+        fondo<Pair<List<Comentario>, String?>>(c, "comentarios", emptyList<Comentario>() to null, {
+            val g = servicio.commentsService.getCommentsObserve(clave).timeout(20, java.util.concurrent.TimeUnit.SECONDS).blockingFirst()
+            g.comments.orEmpty().filter { !it.isEmpty }.map {
+                Comentario(it.authorName.orEmpty(), it.message.orEmpty(), it.likeCount.orEmpty(), it.publishedDate.orEmpty(),
+                    it.nestedCommentsKey, it.replyCount.orEmpty())
+            } to g.nextCommentsKey
+        }) { (l, k) -> cb(l, k) }
+
+    // ---------- cuenta de Google ----------
+
+    fun conSesion(): Boolean = try { servicio.signInService.isSigned } catch (e: Throwable) { false }
+
+    fun cuenta(): String? = try {
+        servicio.signInService.selectedAccount?.let { a -> a.name?.takeIf { it.isNotBlank() } ?: a.email }
+    } catch (e: Throwable) { null }
+
+    /** Pide un código para youtube.com/activate. [codigo] llega enseguida; [listo] cuando la persona terminó. */
+    fun iniciarSesion(c: Context, codigo: (String) -> Unit, listo: () -> Unit, error: (String) -> Unit): io.reactivex.disposables.Disposable {
+        init(c)
+        return servicio.signInService.signInObserve().subscribe(
+            { codigo(it) },
+            { e -> AppLog.e("Iniciar sesión", e); error(e.message ?: "error") },
+            { AppLog.i("Sesión iniciada"); musicaCache = emptyList(); listo() },
+        )
+    }
+
+    fun cerrarSesion(c: Context, listo: () -> Unit) = fondo(c, "cerrar sesión", Unit, {
+        val s = servicio.signInService
+        s.selectedAccount?.let { s.removeAccount(it) }
+        musicaCache = emptyList()
+    }) { AppLog.i("Sesión cerrada"); listo() }
+
+    /** Últimos videos de los canales a los que está suscripto (con sesión). */
+    fun suscripciones(c: Context, cb: (List<Track>) -> Unit) = fondo(c, "suscripciones", emptyList(), {
+        sinClickbait(temas(servicio.contentService.subscriptions))
+    }, cb)
+
+    /** Listas de YouTube de la cuenta (con sesión): nombre y la lista para abrirla. */
+    fun misListas(c: Context, cb: (List<Pair<String, MediaItem>>) -> Unit) = fondo(c, "mis listas", emptyList(), {
+        servicio.contentService.playlistsObserve.timeout(20, java.util.concurrent.TimeUnit.SECONDS).blockingFirst()
+            .mediaItems.orEmpty().map { (it.title ?: "Lista") to it }
+    }, cb)
+
+    /** Videos de una lista de YouTube. */
+    fun abrirLista(c: Context, item: MediaItem, cb: (List<Track>) -> Unit) = fondo(c, "abrir lista", emptyList(), {
+        sinClickbait(temas(servicio.contentService.getGroup(item)))
+    }, cb)
+
+    /** Historial de YouTube de la cuenta (con sesión). */
+    fun historial(c: Context, cb: (List<Track>) -> Unit) = fondo(c, "historial", emptyList(), {
+        temas(servicio.contentService.history)
     }, cb)
 }

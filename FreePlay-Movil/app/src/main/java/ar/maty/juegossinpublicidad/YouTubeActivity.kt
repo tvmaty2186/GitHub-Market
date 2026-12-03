@@ -54,9 +54,11 @@ class YouTubeActivity : Activity() {
     private lateinit var list: LinearLayout
 
     private var fullScreen = false
+    private var capChip: TextView? = null
     /** Qué muestra la lista: resultados de una búsqueda (si hay) o, si no, los sugeridos / el inicio. */
     private var busqueda: String? = null
     private var resultados: List<Track> = emptyList()
+    private var buscando = false
     private var inicio: List<Seccion> = emptyList()
     private var inicioEstado = 0   // 0 sin pedir · 1 pidiendo · 2 listo · 3 falló
     private var mostrado = ""
@@ -74,6 +76,11 @@ class YouTubeActivity : Activity() {
             setBackgroundColor(Color.parseColor("#141414"))
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
+        bar.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_more); setColorFilter(Color.WHITE); setPadding(dp(10), dp(10), dp(10), dp(10))
+            contentDescription = "Opciones de YouTube"
+            setOnClickListener { opciones() }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(4) })
         bar.addView(TextView(this).apply {
             text = "⌄ Juegos"; setTextColor(Color.WHITE); textSize = 15f
             setPadding(dp(12), dp(9), dp(12), dp(9)); background = round(Color.parseColor("#2A2A2A"))
@@ -110,7 +117,7 @@ class YouTubeActivity : Activity() {
         // ----- título, canal y botones -----
         info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(4)) }
         titleTv = TextView(this).apply { textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.WHITE); maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-        chanTv = TextView(this).apply { textSize = 13f; setTextColor(GRAY); maxLines = 1 }
+        chanTv = TextView(this).apply { textSize = 13f; setTextColor(GRAY); maxLines = 2; setOnClickListener { verCanal() } }
         estadoTv = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#FF6B6B")); visibility = View.GONE }
         info.addView(titleTv); info.addView(chanTv); info.addView(estadoTv)
         val botones = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
@@ -122,6 +129,9 @@ class YouTubeActivity : Activity() {
         }.also { botones.addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) }) }
         chip(R.drawable.ic_prev, "") { Engine.prev() }
         chip(R.drawable.ic_next, "Siguiente") { Engine.next() }
+        capChip = chip(R.drawable.ic_library, "Capítulos") { capitulos() }
+        chip(R.drawable.ic_more, "Comentarios") { comentarios() }
+        chip(R.drawable.ic_home, "Canal") { verCanal() }
         chip(R.drawable.ic_block, "Bloquear") {
             if (Music.blockCurrentVideo(this)) Toast.makeText(this, "Video bloqueado: no vuelve a aparecer", Toast.LENGTH_SHORT).show()
         }
@@ -160,10 +170,17 @@ class YouTubeActivity : Activity() {
         if (q.isEmpty()) return
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(search.windowToken, 0)
         search.clearFocus()
-        busqueda = q; resultados = emptyList(); mostrado = ""
+        mostrarLista("Resultados: $q") { cb -> Yt.buscar(this, q, false, cb) }
+    }
+
+    /** Muestra una lista de videos con título (búsqueda, canal, suscripciones, una lista...). */
+    private fun mostrarLista(titulo: String, pedir: ((List<Track>) -> Unit) -> Unit) {
+        busqueda = titulo; resultados = emptyList(); buscando = true; mostrado = ""
+        scroll.scrollTo(0, 0)
         render()
-        Yt.buscar(this, q, false) { l ->
-            if (busqueda != q) return@buscar
+        pedir { l ->
+            if (busqueda != titulo) return@pedir
+            buscando = false
             resultados = l.filter { !Music.isBlockedVideo(this, it.id) }
             mostrado = ""
             render()
@@ -189,7 +206,10 @@ class YouTubeActivity : Activity() {
         if (video) {
             Engine.attach(pv)
             titleTv.text = Engine.title ?: ""
-            chanTv.text = Engine.artist ?: ""
+            val d = Engine.info
+            chanTv.text = listOf(d?.canal?.ifBlank { null } ?: Engine.artist.orEmpty(), d?.vistas.orEmpty(), d?.fecha.orEmpty())
+                .filter { it.isNotBlank() }.joinToString("  ·  ")
+            capChip?.visibility = if (d?.capitulos.isNullOrEmpty()) View.GONE else View.VISIBLE
             val err = Engine.detalle.startsWith("No se pudo")
             estadoTv.visibility = if (err || Engine.loading) View.VISIBLE else View.GONE
             estadoTv.text = if (err) Engine.detalle else "Cargando…"
@@ -202,7 +222,7 @@ class YouTubeActivity : Activity() {
         // la lista solo se redibuja si cambió lo que muestra
         val q = busqueda
         val clave = when {
-            q != null -> "b|$q|${resultados.size}"
+            q != null -> "b|$q|${resultados.size}|$buscando"
             video -> "s|${Engine.currentId}|${Engine.sugeridos.size}"
             else -> "i|${inicio.size}|$inicioEstado"
         }
@@ -211,8 +231,10 @@ class YouTubeActivity : Activity() {
         list.removeAllViews()
         when {
             q != null -> {
-                header("Resultados: $q", "✕ Cerrar") { busqueda = null; search.setText(""); mostrado = ""; render() }
-                if (resultados.isEmpty()) cargando("Buscando…") else resultados.forEach { fila(it) }
+                header(q, "✕ Cerrar") { busqueda = null; search.setText(""); mostrado = ""; render() }
+                if (buscando) cargando("Buscando…")
+                else if (resultados.isEmpty()) cargando("No hay nada para mostrar")
+                else resultados.forEach { fila(it) }
             }
             video -> {
                 header("A continuación", null, null)
@@ -296,6 +318,227 @@ class YouTubeActivity : Activity() {
             },
         )
         android.app.AlertDialog.Builder(this).setTitle(t.title).setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
+    }
+
+    // ---------- menú ⋮ (todas las opciones de YouTube) ----------
+
+    private fun siNo(v: Boolean) = if (v) "Sí" else "No"
+
+    private fun opciones() {
+        val video = Engine.hayAlgo() && !Engine.music
+        val cuenta = Yt.cuenta()
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if (cuenta != null) {
+            items += "Suscripciones" to { mostrarLista("Suscripciones") { cb -> Yt.suscripciones(this, cb) } }
+            items += "Mis listas de YouTube" to { misListas() }
+            items += "Historial de YouTube" to { mostrarLista("Historial") { cb -> Yt.historial(this, cb) } }
+        }
+        items += "Calidad: ${Ajustes.nombreCalidad()}" to { elegirCalidad() }
+        items += "Velocidad: ${Ajustes.nombreVelocidad()}" to { elegirVelocidad() }
+        items += "Subtítulos: ${nombreSubtitulos()}" to { elegirSubtitulos() }
+        if (video) {
+            if (!Engine.info?.capitulos.isNullOrEmpty()) items += "Capítulos" to { capitulos() }
+            items += "Comentarios" to { comentarios() }
+            items += "Ver el canal" to { verCanal() }
+        }
+        items += "Saltear publicidad de los youtubers: ${siNo(Ajustes.sponsor)}" to {
+            Ajustes.sponsor = !Ajustes.sponsor
+            aviso(if (Ajustes.sponsor) "Se van a saltear solas las partes de publicidad, intros y \"suscribite\" (SponsorBlock)" else "Ya no se saltean")
+        }
+        items += "Seguir donde lo dejé: ${siNo(Ajustes.retomar)}" to {
+            Ajustes.retomar = !Ajustes.retomar
+            aviso(if (Ajustes.retomar) "Los videos van a seguir donde los dejaste" else "Los videos van a arrancar desde el principio")
+        }
+        items += "Mostrar Shorts: ${siNo(Ajustes.shorts)}" to {
+            Ajustes.shorts = !Ajustes.shorts; recargar()
+            aviso(if (Ajustes.shorts) "Se muestran los Shorts" else "Los Shorts quedan ocultos")
+        }
+        items += "Títulos sin clickbait (DeArrow): ${siNo(Ajustes.dearrow)}" to {
+            Ajustes.dearrow = !Ajustes.dearrow; recargar()
+            aviso(if (Ajustes.dearrow) "Los títulos exagerados se cambian por títulos normales" else "Títulos originales")
+        }
+        items += (if (cuenta != null) "Cuenta: $cuenta · Cerrar sesión" else "Iniciar sesión con Google") to {
+            if (cuenta != null) cerrarSesion() else iniciarSesion()
+        }
+        android.app.AlertDialog.Builder(this).setTitle("YouTube")
+            .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
+    }
+
+    private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
+
+    /** Vuelve a pedir el inicio y lo que se está mostrando (al cambiar Shorts, DeArrow o la cuenta). */
+    private fun recargar() {
+        inicio = emptyList(); inicioEstado = 0; mostrado = ""
+        render()
+    }
+
+    private fun elegirCalidad() {
+        val l = Ajustes.calidades
+        android.app.AlertDialog.Builder(this).setTitle("Calidad del video")
+            .setSingleChoiceItems(l.map { it.second }.toTypedArray(), l.indexOfFirst { it.first == Ajustes.calidad }) { d, w ->
+                Ajustes.calidad = l[w].first; Engine.aplicarCalidad(); d.dismiss()
+                aviso("Calidad: ${l[w].second}")
+            }.show()
+    }
+
+    private fun elegirVelocidad() {
+        val l = Ajustes.velocidades
+        android.app.AlertDialog.Builder(this).setTitle("Velocidad")
+            .setSingleChoiceItems(l.map { Ajustes.nombreVelocidad(it) }.toTypedArray(), l.indexOf(Ajustes.velocidad)) { d, w ->
+                Ajustes.velocidad = l[w]; Engine.aplicarVelocidad(); d.dismiss()
+            }.show()
+    }
+
+    private fun nombreSubtitulos(): String {
+        val lang = Ajustes.subtitulos
+        if (lang.isBlank()) return "No"
+        return Engine.subtitulosDisponibles().firstOrNull { it.first == lang }?.second
+            ?: java.util.Locale(lang).getDisplayLanguage(java.util.Locale("es")).replaceFirstChar { it.uppercase() }
+    }
+
+    private fun elegirSubtitulos() {
+        val disp = Engine.subtitulosDisponibles()
+        val l = listOf("" to "Sin subtítulos") + disp
+        if (disp.isEmpty() && Engine.hayAlgo()) aviso("Este video no tiene subtítulos")
+        // Sin video andando se puede elegir igual español o inglés para los próximos.
+        val opciones = if (disp.isEmpty()) listOf("" to "Sin subtítulos", "es" to "Español", "en" to "Inglés") else l
+        android.app.AlertDialog.Builder(this).setTitle("Subtítulos")
+            .setSingleChoiceItems(opciones.map { it.second }.toTypedArray(), opciones.indexOfFirst { it.first == Ajustes.subtitulos }.coerceAtLeast(0)) { d, w ->
+                Ajustes.subtitulos = opciones[w].first; Engine.aplicarSubtitulos(); d.dismiss()
+            }.show()
+    }
+
+    private fun fmt(ms: Long): String { val t = ms / 1000; return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, (t / 60) % 60, t % 60) else "%d:%02d".format(t / 60, t % 60) }
+
+    private fun capitulos() {
+        val caps = Engine.info?.capitulos.orEmpty()
+        if (caps.isEmpty()) { aviso("Este video no tiene capítulos"); return }
+        android.app.AlertDialog.Builder(this).setTitle("Capítulos")
+            .setItems(caps.map { "${fmt(it.second)}   ${it.first}" }.toTypedArray()) { _, w -> Engine.seekTo(caps[w].second) }.show()
+    }
+
+    private fun verCanal() {
+        val d = Engine.info
+        val id = d?.canalId
+        if (id.isNullOrBlank()) { aviso("Todavía no llegaron los datos del canal, probá en un momento"); return }
+        mostrarLista("Canal: ${d?.canal?.ifBlank { null } ?: Engine.artist.orEmpty()}") { cb -> Yt.canal(this, id, cb) }
+    }
+
+    // ----- comentarios -----
+
+    private fun comentarios() {
+        val clave = Engine.info?.comentarios
+        if (clave.isNullOrBlank()) { aviso("Este video no tiene comentarios (o todavía no cargaron)"); return }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val dlg = android.app.AlertDialog.Builder(this).setTitle("Comentarios")
+            .setView(ScrollView(this).apply { addView(col) })
+            .setPositiveButton("Cerrar", null).show()
+        fun cargarComentarios(k: String) {
+            val espera = TextView(this).apply { text = "Cargando comentarios…"; setPadding(0, dp(12), 0, dp(12)) }
+            col.addView(espera)
+            Yt.comentarios(this, k) { l, sig ->
+                if (!dlg.isShowing) return@comentarios
+                col.removeView(espera)
+                if (l.isEmpty() && col.childCount == 0) col.addView(TextView(this).apply { text = "No se pudieron cargar los comentarios." })
+                l.forEach { cm -> col.addView(filaComentario(cm)) }
+                if (sig != null) col.addView(TextView(this).apply {
+                    text = "Ver más comentarios"; setTextColor(Color.parseColor("#1A73E8")); textSize = 15f
+                    setPadding(0, dp(12), 0, dp(16))
+                    setOnClickListener { col.removeView(this); cargarComentarios(sig) }
+                })
+            }
+        }
+        cargarComentarios(clave)
+    }
+
+    private fun filaComentario(cm: Comentario): View {
+        val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(10)) }
+        b.addView(TextView(this).apply {
+            text = listOf(cm.autor, cm.fecha).filter { it.isNotBlank() }.joinToString("  ·  ")
+            textSize = 13f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.parseColor("#555555"))
+        })
+        b.addView(TextView(this).apply { text = cm.texto; textSize = 15f; setTextColor(Color.parseColor("#111111")); setPadding(0, dp(2), 0, 0) })
+        val pie = listOfNotNull(cm.likes.takeIf { it.isNotBlank() && it != "0" }?.let { "👍 $it" },
+            cm.respuestas?.let { "${cm.nResp.ifBlank { "Ver" }} respuestas" }).joinToString("    ")
+        if (pie.isNotBlank()) b.addView(TextView(this).apply {
+            text = pie; textSize = 13f; setTextColor(Color.parseColor("#1A73E8")); setPadding(0, dp(4), 0, 0)
+            cm.respuestas?.let { k -> setOnClickListener { respuestas(cm, k) } }
+        })
+        return b
+    }
+
+    private fun respuestas(cm: Comentario, clave: String) {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        col.addView(filaComentario(Comentario(cm.autor, cm.texto, cm.likes, cm.fecha, null, "")))
+        val dlg = android.app.AlertDialog.Builder(this).setTitle("Respuestas")
+            .setView(ScrollView(this).apply { addView(col) }).setPositiveButton("Cerrar", null).show()
+        Yt.comentarios(this, clave) { l, _ ->
+            if (!dlg.isShowing) return@comentarios
+            l.forEach { r -> col.addView(filaComentario(r).apply { setPadding(dp(16), paddingTop, 0, paddingBottom) }) }
+        }
+    }
+
+    // ----- cuenta de Google -----
+
+    private var sesion: io.reactivex.disposables.Disposable? = null
+
+    private fun iniciarSesion() {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(20), dp(12), dp(20), dp(4)) }
+        val paso = TextView(this).apply { text = "Pidiendo un código a YouTube…"; textSize = 15f; setTextColor(Color.parseColor("#333333")) }
+        val codigoTv = TextView(this).apply {
+            textSize = 30f; setTypeface(Typeface.MONOSPACE, Typeface.BOLD); setTextColor(Color.BLACK)
+            gravity = Gravity.CENTER; setPadding(0, dp(14), 0, dp(14)); setTextIsSelectable(true)
+        }
+        col.addView(paso); col.addView(codigoTv)
+        val dlg = android.app.AlertDialog.Builder(this).setTitle("Iniciar sesión con Google").setView(col)
+            .setPositiveButton("Copiar código y abrir YouTube", null)
+            .setNegativeButton("Cancelar") { _, _ -> sesion?.dispose() }
+            .setOnCancelListener { sesion?.dispose() }
+            .show()
+        val abrir = dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+        abrir.isEnabled = false
+        abrir.setOnClickListener {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Código", codigoTv.text))
+            aviso("Código copiado: pegalo en la página y entrá con tu cuenta")
+            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/activate"))) }
+            catch (e: Exception) { aviso("Abrí youtube.com/activate en el navegador") }
+        }
+        sesion?.dispose()
+        sesion = Yt.iniciarSesion(this,
+            codigo = { c ->
+                codigoTv.text = c
+                paso.text = "1. Tocá el botón de abajo (copia el código y abre YouTube).\n2. Entrá con tu cuenta y pegá el código.\n3. Volvé acá: se conecta solo."
+                abrir.isEnabled = true
+            },
+            listo = {
+                if (dlg.isShowing) dlg.dismiss()
+                aviso("Listo: sesión iniciada${Yt.cuenta()?.let { " como $it" } ?: ""}")
+                recargar()
+            },
+            error = { e -> paso.text = "No se pudo pedir el código ($e). Revisá la conexión y probá de nuevo." })
+    }
+
+    private fun cerrarSesion() {
+        android.app.AlertDialog.Builder(this).setMessage("¿Cerrar la sesión de ${Yt.cuenta() ?: "Google"} en FreePlay?")
+            .setPositiveButton("Cerrar sesión") { _, _ -> Yt.cerrarSesion(this) { aviso("Sesión cerrada"); recargar() } }
+            .setNegativeButton("No", null).show()
+    }
+
+    private fun misListas() {
+        aviso("Buscando tus listas…")
+        Yt.misListas(this) { l ->
+            if (l.isEmpty()) { aviso("No encontré listas en tu cuenta"); return@misListas }
+            android.app.AlertDialog.Builder(this).setTitle("Mis listas de YouTube")
+                .setItems(l.map { it.first }.toTypedArray()) { _, w ->
+                    mostrarLista(l[w].first) { cb -> Yt.abrirLista(this, l[w].second, cb) }
+                }.show()
+        }
+    }
+
+    override fun onDestroy() {
+        sesion?.dispose()
+        super.onDestroy()
     }
 
     // ---------- pantalla completa y ventanita ----------
