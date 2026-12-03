@@ -58,6 +58,7 @@ class YouTubeActivity : Activity() {
     private var busqueda: String? = null
     private var resultados: List<Track> = emptyList()
     private var inicio: List<Seccion> = emptyList()
+    private var inicioEstado = 0   // 0 sin pedir · 1 pidiendo · 2 listo · 3 falló
     private var mostrado = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -170,9 +171,11 @@ class YouTubeActivity : Activity() {
         }
     }
 
+    /** Se pide una sola vez (antes se pedía en cada redibujado y quedaba en un bucle). */
     private fun cargarInicio() {
-        if (inicio.isNotEmpty()) return
-        Yt.inicio(this) { s -> inicio = s; mostrado = ""; render() }
+        if (inicioEstado == 1 || inicioEstado == 2) return
+        inicioEstado = 1
+        Yt.inicio(this) { s -> inicio = s; inicioEstado = if (s.isEmpty()) 3 else 2; mostrado = ""; render() }
     }
 
     // ---------- dibujar ----------
@@ -201,7 +204,7 @@ class YouTubeActivity : Activity() {
         val clave = when {
             q != null -> "b|$q|${resultados.size}"
             video -> "s|${Engine.currentId}|${Engine.sugeridos.size}"
-            else -> "i|${inicio.size}"
+            else -> "i|${inicio.size}|$inicioEstado"
         }
         if (clave == mostrado) return
         mostrado = clave
@@ -217,7 +220,8 @@ class YouTubeActivity : Activity() {
             }
             else -> {
                 cargarInicio()
-                if (inicio.isEmpty()) cargando("Cargando YouTube…")
+                if (inicioEstado == 3) header("No se pudo cargar YouTube. Revisá la conexión.", "Reintentar") { inicioEstado = 0; mostrado = ""; render() }
+                else if (inicio.isEmpty()) cargando("Cargando YouTube…")
                 inicio.forEach { s -> header(s.titulo.ifBlank { "Para ver" }, null, null); s.temas.forEach { fila(it) } }
             }
         }

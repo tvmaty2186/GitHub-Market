@@ -78,20 +78,72 @@ object Yt {
     fun sugerencias(c: Context, q: String, cb: (List<String>) -> Unit) =
         fondo(c, "sugerencias", emptyList(), { servicio.contentService.getSearchTags(q).orEmpty() }, cb)
 
-    /** Inicio de YouTube: lo recomendado y, si viene vacío, tendencias. */
+    /** Junta todo lo que manda una sección (puede llegar en partes). Si falla o no manda nada, lista vacía. */
+    private fun juntar(que: String, o: () -> io.reactivex.Observable<List<MediaGroup>>?): List<Seccion> = try {
+        o()?.timeout(20, java.util.concurrent.TimeUnit.SECONDS)?.toList()?.blockingGet().orEmpty().flatMap { secciones(it) }
+    } catch (e: Throwable) { AppLog.i("YouTube: $que vino vacío (${e.javaClass.simpleName})"); emptyList() }
+
+    /** Secciones armadas con búsquedas: funcionan siempre, aunque no haya cuenta de Google. */
+    private fun porBusqueda(temas: List<Pair<String, String>>): List<Seccion> = temas.mapNotNull { (titulo, q) ->
+        try {
+            servicio.contentService.getSearch(q, SearchOptions.TYPE_VIDEO).orEmpty()
+                .flatMap { temas(it) }.distinctBy { it.id }.take(12).takeIf { it.isNotEmpty() }?.let { Seccion(titulo, it) }
+        } catch (e: Throwable) { null }
+    }
+
+    /** "Porque viste/escuchaste …": parecidos a lo último del historial. */
+    private fun porHistorial(c: Context, clave: String, verbo: String): Seccion? {
+        val ult = Music.history(c, clave).firstOrNull() ?: return null
+        return try {
+            val md = servicio.mediaItemService.getMetadata(ult.id)
+            val l = md?.suggestions.orEmpty().flatMap { temas(it) }.filter { it.id != ult.id }.distinctBy { it.id }.take(12)
+            if (l.isEmpty()) null else Seccion("Porque $verbo ${ult.title}", l)
+        } catch (e: Throwable) { null }
+    }
+
+    /**
+     * Inicio de YouTube. Sin cuenta de Google, YouTube no manda "Inicio" ni "Tendencias":
+     * entonces se arma con lo parecido a lo último que se vio y con búsquedas populares.
+     */
     fun inicio(c: Context, cb: (List<Seccion>) -> Unit) = fondo(c, "inicio", emptyList(), {
-        var s = secciones(servicio.contentService.home)
-        if (s.isEmpty()) s = secciones(servicio.contentService.trendingObserve.blockingFirst())
-        s
+        val s = ArrayList<Seccion>()
+        porHistorial(c, "hv", "viste")?.let { s += it }
+        var yt = juntar("inicio") { servicio.contentService.homeObserve }
+        if (yt.isEmpty()) yt = juntar("tendencias") { servicio.contentService.trendingObserve }
+        if (yt.isEmpty()) yt = juntar("juegos") { servicio.contentService.gamingObserve } +
+                               juntar("noticias") { servicio.contentService.newsObserve }
+        s += yt
+        if (yt.isEmpty()) s += porBusqueda(listOf(
+            "Populares" to "videos populares hoy",
+            "Para reírse" to "videos graciosos",
+            "Juegos" to "gameplay español",
+            "Fútbol" to "resumen fútbol",
+            "Recetas" to "recetas fáciles",
+        ))
+        AppLog.i("Inicio de YouTube: ${s.size} secciones")
+        s.distinctBy { it.titulo }
     }, cb)
 
     private var musicaCache: List<Seccion> = emptyList()
     private var musicaAt = 0L
 
-    /** Inicio de música (lo que YouTube muestra en su sección Música). Se guarda media hora. */
+    /** Inicio de música. Si YouTube no lo manda (sin cuenta), se arma con búsquedas. Se guarda media hora. */
     fun inicioMusica(c: Context, cb: (List<Seccion>) -> Unit) {
         if (musicaCache.isNotEmpty() && SystemClock.elapsedRealtime() - musicaAt < 30 * 60_000) { cb(musicaCache); return }
-        fondo(c, "inicio de música", emptyList(), { secciones(servicio.contentService.musicObserve.blockingFirst()) }) { s ->
+        fondo(c, "inicio de música", emptyList(), {
+            val s = ArrayList<Seccion>()
+            porHistorial(c, "hm", "escuchaste")?.let { s += it }
+            val yt = juntar("música") { servicio.contentService.musicObserve }
+            s += yt
+            if (yt.isEmpty()) s += porBusqueda(listOf(
+                "Éxitos del momento" to "éxitos música 2026",
+                "Cumbia" to "cumbia enganchados",
+                "Rock nacional" to "rock nacional argentino",
+                "Reggaetón" to "reggaeton éxitos",
+                "Para relajarse" to "música relajante",
+            ))
+            s.distinctBy { it.titulo }
+        }) { s ->
             if (s.isNotEmpty()) { musicaCache = s; musicaAt = SystemClock.elapsedRealtime() }
             AppLog.i("Inicio de música: ${s.size} secciones")
             cb(s)

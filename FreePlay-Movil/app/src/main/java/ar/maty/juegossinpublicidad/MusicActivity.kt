@@ -30,6 +30,7 @@ class MusicActivity : Activity() {
     private var resultados: List<Track>? = null   // null = mostrar el inicio de música
     private var buscando = false
     private var inicio: List<Seccion> = emptyList()
+    private var inicioFallo = false
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun round(color: Int, r: Int = 12) = GradientDrawable().apply { cornerRadius = dp(r).toFloat(); setColor(color) }
@@ -41,7 +42,7 @@ class MusicActivity : Activity() {
         setContentView(ScrollView(this).apply { setBackgroundColor(BG); addView(col) })
         Yt.init(this)
         if (savedInstanceState == null && !intent.getBooleanExtra("explorar", false) && Music.favorites(this).isNotEmpty()) tab = 1
-        Yt.inicioMusica(this) { s -> inicio = s; if (tab == 0 && resultados == null) render() }
+        pedirInicio()
     }
 
     override fun onResume() { super.onResume(); render() }
@@ -153,6 +154,11 @@ class MusicActivity : Activity() {
         }
     }
 
+    private fun pedirInicio() {
+        inicioFallo = false
+        Yt.inicioMusica(this) { s -> inicio = s; inicioFallo = s.isEmpty(); if (tab == 0 && resultados == null) render() }
+    }
+
     // ---------- Explorar: buscar música y el inicio de YouTube Music ----------
 
     private fun explorar() {
@@ -197,7 +203,13 @@ class MusicActivity : Activity() {
             }
             return
         }
-        if (inicio.isEmpty()) { empty("Cargando música…", "Si tarda mucho, revisá la conexión."); return }
+        if (inicio.isEmpty()) {
+            if (inicioFallo) {
+                empty("No se pudo cargar la música", "Revisá la conexión. Igual podés buscar arriba.")
+                add(pill("Reintentar", true) { pedirInicio(); render() }, 12)
+            } else empty("Cargando música…", "Si tarda mucho, revisá la conexión.")
+            return
+        }
         inicio.forEach { sec ->
             add(tv(sec.titulo.ifBlank { "Para escuchar" }, 20f, bold = true).apply { setPadding(0, dp(10), 0, 0) }, 8)
             sec.temas.take(12).forEach { trackRow(it) }
