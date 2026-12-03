@@ -495,8 +495,14 @@ class YouTubeActivity : Activity() {
     private fun verCanal() {
         val d = Engine.info
         val id = d?.canalId
-        if (id.isNullOrBlank()) { aviso("Todavía no llegaron los datos del canal, probá en un momento"); return }
-        mostrarLista("Canal: ${d?.canal?.ifBlank { null } ?: Engine.artist.orEmpty()}") { cb -> Yt.canal(this, id, cb) }
+        val nombre = d?.canal?.ifBlank { null } ?: Engine.artist?.ifBlank { null }
+        if (id.isNullOrBlank()) {
+            // Si los datos del canal no llegaron, se buscan sus videos por el nombre.
+            if (nombre == null) { aviso("Todavía no llegaron los datos del canal, probá en un momento"); return }
+            mostrarLista("Canal: $nombre") { cb -> Yt.buscar(this, nombre, false, cb) }
+            return
+        }
+        mostrarLista("Canal: ${nombre.orEmpty()}") { cb -> Yt.canal(this, id, nombre, cb) }
     }
 
     // ----- comentarios -----

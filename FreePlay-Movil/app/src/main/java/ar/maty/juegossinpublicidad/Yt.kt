@@ -30,7 +30,8 @@ class Comentario(val autor: String, val texto: String, val likes: String, val fe
  */
 object Yt {
     private val main = Handler(Looper.getMainLooper())
-    private val pool = Executors.newFixedThreadPool(3)
+    // Sin límite fijo: antes eran 3 y una búsqueda podía quedar esperando atrás de cargas lentas (inicio, música, canal).
+    private val pool = Executors.newCachedThreadPool()
     @Volatile private var listo = false
 
     fun init(c: Context) {
@@ -92,8 +93,12 @@ object Yt {
     fun buscar(c: Context, q: String, musica: Boolean, cb: (List<Track>) -> Unit) {
         AppLog.i("Buscar ${if (musica) "música" else "videos"}: $q")
         fondo(c, "buscar", emptyList(), {
-            val gs = servicio.contentService.getSearch(q, SearchOptions.TYPE_VIDEO)
-            val l = gs.orEmpty().flatMap { temas(it) }.distinctBy { it.id }
+            var l = servicio.contentService.getSearch(q, SearchOptions.TYPE_VIDEO).orEmpty().flatMap { temas(it) }.distinctBy { it.id }
+            // Si con el filtro de "solo videos" no vino nada, se busca sin filtro.
+            if (l.isEmpty()) {
+                AppLog.i("Búsqueda sin resultados con filtro, probando sin filtro")
+                l = servicio.contentService.getSearch(q).orEmpty().flatMap { temas(it) }.distinctBy { it.id }
+            }
             if (musica) l else sinClickbait(l)
         }) { l -> AppLog.i("Búsqueda: ${l.size} resultados"); cb(l) }
     }
@@ -103,9 +108,24 @@ object Yt {
         fondo(c, "sugerencias", emptyList(), { servicio.contentService.getSearchTags(q).orEmpty() }, cb)
 
     /** Junta todo lo que manda una sección (puede llegar en partes). Si falla o no manda nada, lista vacía. */
-    private fun juntar(que: String, o: () -> io.reactivex.Observable<List<MediaGroup>>?): List<Seccion> = try {
-        o()?.timeout(20, java.util.concurrent.TimeUnit.SECONDS)?.toList()?.blockingGet().orEmpty().flatMap { secciones(it) }
-    } catch (e: Throwable) { AppLog.i("YouTube: $que vino vacío (${e.javaClass.simpleName})"); emptyList() }
+    private fun juntar(que: String, segundos: Long = 15, bastan: Int = 80, o: () -> io.reactivex.Observable<List<MediaGroup>>?): List<Seccion> {
+        // Lo que va llegando se guarda: si tarda demasiado (canales grandes llegan en muchas partes)
+        // se usa lo que ya llegó, en vez de tirar todo como antes.
+        val llegado = java.util.Collections.synchronizedList(ArrayList<MediaGroup>())
+        val listo = java.util.concurrent.CountDownLatch(1)
+        var cantidad = 0
+        val sub = try {
+            o()?.subscribe(
+                { gs -> llegado.addAll(gs); cantidad += gs.sumOf { it.mediaItems?.size ?: 0 }; if (cantidad >= bastan) listo.countDown() },
+                { e -> AppLog.i("YouTube: $que: ${e.javaClass.simpleName} ${e.message ?: ""}".trim()); listo.countDown() },
+                { listo.countDown() })
+        } catch (e: Throwable) { AppLog.e("YouTube: $que", e); null } ?: return emptyList()
+        val completo = listo.await(segundos, java.util.concurrent.TimeUnit.SECONDS)
+        sub.dispose()
+        val r = synchronized(llegado) { llegado.toList() }.flatMap { secciones(it) }
+        AppLog.i("YouTube: $que: ${r.size} secciones${if (completo) "" else " (tardó, se usa lo que llegó)"}")
+        return r
+    }
 
     /** Secciones armadas con búsquedas: funcionan siempre, aunque no haya cuenta de Google. */
     private fun porBusqueda(temas: List<Pair<String, String>>): List<Seccion> = temas.mapNotNull { (titulo, q) ->
@@ -226,8 +246,15 @@ object Yt {
     }, cb)
 
     /** Videos de un canal. */
-    fun canal(c: Context, canalId: String, cb: (List<Track>) -> Unit) = fondo(c, "canal", emptyList(), {
-        sinClickbait(juntar("canal") { servicio.contentService.getChannelObserve(canalId) }.flatMap { it.temas }.distinctBy { it.id })
+    fun canal(c: Context, canalId: String, nombre: String? = null, cb: (List<Track>) -> Unit) = fondo(c, "canal", emptyList(), {
+        var l = juntar("canal", segundos = 12, bastan = 60) { servicio.contentService.getChannelObserve(canalId) }
+            .flatMap { it.temas }.distinctBy { it.id }
+        // Si el canal no mandó nada a tiempo, se buscan sus videos por el nombre.
+        if (l.isEmpty()) {
+            AppLog.i("Canal vacío, se intenta por búsqueda: ${nombre ?: canalId}")
+            l = servicio.contentService.getSearch(nombre ?: canalId).orEmpty().flatMap { temas(it) }.distinctBy { it.id }
+        }
+        sinClickbait(l)
     }, cb)
 
     /** Comentarios (la primera vez con la clave del video; después con la de "ver más" o la de respuestas). */
