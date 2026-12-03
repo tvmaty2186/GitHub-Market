@@ -552,8 +552,6 @@ class YouTubeActivity : Activity() {
 
     // ----- cuenta de Google -----
 
-    private var sesion: io.reactivex.disposables.Disposable? = null
-
     private fun iniciarSesion() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(20), dp(12), dp(20), dp(4)) }
         val paso = TextView(this).apply { text = "Pidiendo un código a YouTube…"; textSize = 15f; setTextColor(Color.parseColor("#333333")) }
@@ -564,8 +562,8 @@ class YouTubeActivity : Activity() {
         col.addView(paso); col.addView(codigoTv)
         val dlg = android.app.AlertDialog.Builder(this).setTitle("Iniciar sesión con Google").setView(col)
             .setPositiveButton("Copiar código y abrir YouTube", null)
-            .setNegativeButton("Cancelar") { _, _ -> sesion?.dispose() }
-            .setOnCancelListener { sesion?.dispose() }
+            .setNegativeButton("Cancelar") { _, _ -> Yt.cancelarSesion() }
+            .setOnCancelListener { Yt.cancelarSesion() }
             .show()
         val abrir = dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
         abrir.isEnabled = false
@@ -576,17 +574,20 @@ class YouTubeActivity : Activity() {
             try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/activate"))) }
             catch (e: Exception) { aviso("Abrí youtube.com/activate en el navegador") }
         }
-        sesion?.dispose()
-        sesion = Yt.iniciarSesion(this,
+        Yt.iniciarSesion(this,
             codigo = { c ->
                 codigoTv.text = c
-                paso.text = "1. Tocá el botón de abajo (copia el código y abre YouTube).\n2. Entrá con tu cuenta y pegá el código.\n3. Volvé acá: se conecta solo."
+                paso.text = "1. Tocá el botón de abajo (copia el código y abre YouTube).\n" +
+                    "2. Entrá con tu cuenta, pegá el código y tocá Permitir UNA sola vez.\n" +
+                    "3. Volvé a FreePlay: se conecta solo.\n\n" +
+                    "Si la página dice \"already redeemed\" (código ya usado), no pasa nada: volvé a FreePlay, ya quedó conectado."
                 abrir.isEnabled = true
             },
             listo = {
-                if (dlg.isShowing) dlg.dismiss()
-                aviso("Listo: sesión iniciada${Yt.cuenta()?.let { " como $it" } ?: ""}")
-                recargar()
+                if (!isDestroyed) {
+                    if (dlg.isShowing) dlg.dismiss()
+                    recargar()
+                }
             },
             error = { e -> paso.text = "No se pudo pedir el código ($e). Revisá la conexión y probá de nuevo." })
     }
@@ -608,10 +609,6 @@ class YouTubeActivity : Activity() {
         }
     }
 
-    override fun onDestroy() {
-        sesion?.dispose()
-        super.onDestroy()
-    }
 
     // ---------- pantalla completa y ventanita ----------
 

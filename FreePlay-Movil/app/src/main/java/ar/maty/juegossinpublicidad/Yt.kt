@@ -248,15 +248,30 @@ object Yt {
         servicio.signInService.selectedAccount?.let { a -> a.name?.takeIf { it.isNotBlank() } ?: a.email }
     } catch (e: Throwable) { null }
 
-    /** Pide un código para youtube.com/activate. [codigo] llega enseguida; [listo] cuando la persona terminó. */
-    fun iniciarSesion(c: Context, codigo: (String) -> Unit, listo: () -> Unit, error: (String) -> Unit): io.reactivex.disposables.Disposable {
+    /**
+     * Pide un código para youtube.com/activate. [codigo] llega enseguida; [listo] cuando la persona terminó.
+     * La espera sigue aunque se cierre la pantalla (Android la cierra a veces mientras se está en el navegador):
+     * si no, Google aceptaba el código pero la app nunca se enteraba.
+     */
+    private var esperaSesion: io.reactivex.disposables.Disposable? = null
+
+    fun iniciarSesion(c: Context, codigo: (String) -> Unit, listo: () -> Unit, error: (String) -> Unit) {
         init(c)
-        return servicio.signInService.signInObserve().subscribe(
-            { codigo(it) },
-            { e -> AppLog.e("Iniciar sesión", e); error(e.message ?: "error") },
-            { AppLog.i("Sesión iniciada"); musicaCache = emptyList(); listo() },
+        val app = c.applicationContext
+        esperaSesion?.dispose()
+        esperaSesion = servicio.signInService.signInObserve().subscribe(
+            { AppLog.i("Código para iniciar sesión pedido"); try { codigo(it) } catch (e: Throwable) {} },
+            { e -> AppLog.e("Iniciar sesión", e); try { error(e.message ?: "error") } catch (x: Throwable) {} },
+            {
+                AppLog.i("Sesión iniciada")
+                esperaSesion = null; musicaCache = emptyList()
+                android.widget.Toast.makeText(app, "FreePlay: sesión iniciada${cuenta()?.let { " como $it" } ?: ""}", android.widget.Toast.LENGTH_LONG).show()
+                try { listo() } catch (e: Throwable) {}
+            },
         )
     }
+
+    fun cancelarSesion() { esperaSesion?.dispose(); esperaSesion = null }
 
     fun cerrarSesion(c: Context, listo: () -> Unit) = fondo(c, "cerrar sesión", Unit, {
         val s = servicio.signInService
