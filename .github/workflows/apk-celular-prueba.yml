@@ -38,7 +38,8 @@ jobs:
           VC=$((2000 + ${{ github.run_number }}))
           echo "VC=$VC" >> $GITHUB_ENV
           chmod +x gradlew
-          ./gradlew :app:assembleRelease -Pvc=$VC --no-daemon --stacktrace
+          # Si Maven Central contesta "demasiados pedidos", espera y reintenta.
+          ./gradlew :app:assembleRelease -Pvc=$VC --no-daemon || (sleep 90 && ./gradlew :app:assembleRelease -Pvc=$VC --no-daemon --stacktrace)
           ls -la app/build/outputs/apk/release/
 
       - name: Preparar
