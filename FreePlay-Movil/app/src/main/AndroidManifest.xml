@@ -37,7 +37,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="${etiqueta}"
         android:banner="@drawable/tv_banner"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Tema">
 
         <activity
             android:name=".MainActivity"

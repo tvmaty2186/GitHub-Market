@@ -315,7 +315,7 @@ class ParentActivity : Activity() {
         val text = if (lines.isEmpty()) "Todavía no hay nada. Encendé la protección, jugá un rato y volvé a mirar."
                    else lines.joinToString("\n")
         val tv = TextView(this).apply {
-            this.text = text; textSize = 13f; setTextIsSelectable(true); setPadding(dp(20), dp(12), dp(20), dp(12))
+            this.text = text; textSize = 13f; setTextIsSelectable(true); setTextColor(Color.parseColor("#DDDDDD")); setPadding(dp(20), dp(12), dp(20), dp(12))
         }
         AlertDialog.Builder(this)
             .setTitle("🚫 sin internet   ⛔ anuncio   ✓ permitido")

@@ -1,7 +1,6 @@
 package ar.maty.juegossinpublicidad
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -25,7 +24,10 @@ class MusicActivity : Activity() {
     private val CARD = Color.parseColor("#1A1A1A")
     private val RED = Color.parseColor("#FF0033")
     private val GRAY = Color.parseColor("#AAAAAA")
-    private var tab = 0   // 0 Explorar · 1 Me gusta · 2 Listas · 3 Bloqueados
+    private var tab = 0   // 0 Inicio · 1 Me gusta · 2 Listas · 3 Historial · 4 Bloqueados (desde el menú ⋮)
+    private lateinit var scroll: ScrollView
+    private lateinit var teleUi: TeleUi
+    private val navBtns = ArrayList<Pair<ImageView, TextView>>()
     private var consulta = ""
     private var resultados: List<Track>? = null   // null = mostrar el inicio de música
     private var buscando = false
@@ -38,14 +40,103 @@ class MusicActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = BG
-        col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), dp(40)) }
-        setContentView(ScrollView(this).apply { setBackgroundColor(BG); addView(col) })
+        window.navigationBarColor = Color.parseColor("#0A0A0A")
         Yt.init(this)
+        teleUi = TeleUi(this, RED, musica = true,
+            traer = { t, ms -> Engine.playMusicaDesde(this, t, ms); render() },
+            buscarTitulo = { id -> ((resultados ?: emptyList()) + inicio.flatMap { it.temas } + Music.favorites(this)).firstOrNull { it.id == id }?.title })
+
+        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
+
+        // ----- barra de arriba: ⋮ · Mi música · tele · buscar -----
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+        }
+        top.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_more); setColorFilter(Color.WHITE); setPadding(dp(10), dp(10), dp(10), dp(10))
+            contentDescription = "Opciones de música"
+            setOnClickListener { opciones() }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        top.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_note_white)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(RED) }
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(4) })
+        top.addView(tv("Mi música", 21f, bold = true).apply { setPadding(dp(10), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(teleUi.boton(), LinearLayout.LayoutParams(dp(44), dp(44)))
+        top.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_search); setColorFilter(Color.WHITE); setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { tab = 0; openName = null; render(); scroll.scrollTo(0, 0) }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        outer.addView(top, LinearLayout.LayoutParams(-1, -2))
+
+        col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(6), dp(16), dp(30)) }
+        scroll = ScrollView(this).apply { addView(col) }
+        outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        outer.addView(teleUi.barra, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(8), dp(4), dp(8), dp(4)) })
+
+        // ----- barra de abajo, como YouTube Music: Inicio · Me gusta · Listas · Historial -----
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#0A0A0A")); setPadding(0, dp(6), 0, dp(6)); elevation = dp(8).toFloat()
+        }
+        listOf(R.drawable.ic_home to "Inicio", R.drawable.ic_like to "Me gusta",
+               R.drawable.ic_library to "Listas", R.drawable.ic_history to "Historial").forEachIndexed { i, (icon, label) ->
+            val b = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
+                foreground = android.util.TypedValue().let { v -> theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, v, true); getDrawable(v.resourceId) }
+                setOnClickListener { tab = i; openName = null; render(); scroll.scrollTo(0, 0) }
+            }
+            val iv = ImageView(this).apply { setImageResource(icon) }
+            val t = TextView(this).apply { text = label; textSize = 11f; gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) }
+            b.addView(iv, LinearLayout.LayoutParams(dp(26), dp(26))); b.addView(t)
+            navBtns += iv to t
+            nav.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        outer.addView(nav, LinearLayout.LayoutParams(-1, -2))
+        setContentView(outer)
         if (savedInstanceState == null && !intent.getBooleanExtra("explorar", false) && Music.favorites(this).isNotEmpty()) tab = 1
         pedirInicio()
     }
 
-    override fun onResume() { super.onResume(); render() }
+    override fun onResume() { super.onResume(); teleUi.alVolver(); render() }
+
+    private fun pintarBarra() {
+        navBtns.forEachIndexed { i, (iv, t) ->
+            val on = i == tab
+            iv.setColorFilter(if (on) Color.WHITE else Color.parseColor("#8A8A8A"))
+            t.setTextColor(if (on) Color.WHITE else Color.parseColor("#8A8A8A"))
+            t.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    // ---------- menú ⋮ ----------
+
+    private fun opciones() {
+        val cuenta = Yt.cuenta()
+        val h = Hoja(this, "Música", cuenta?.let { "Cuenta: $it" } ?: "Sin sesión iniciada", acento = RED)
+        h.item(R.drawable.ic_cast, if (Tele.conectada) "Control de la tele" else "Escuchar en la tele",
+            sub = Tele.actual?.let { "Conectado a ${it.nombre}" }) { teleUi.abrir() }
+        if (Engine.hayAlgo() && Engine.music) Engine.currentId?.let { id ->
+            val t = Track(id, Engine.title ?: "", Engine.artist ?: "")
+            h.seccion("Sonando ahora")
+            h.item(R.drawable.ic_mix, "Mix de temas parecidos", sub = t.title) { Music.mix(this, t) }
+            h.item(R.drawable.ic_playlist_add, "Agregar a una lista") { Music.pickList(this, t) { render() } }
+        }
+        h.seccion("Tu música")
+        h.item(R.drawable.ic_playlist_add, "Nueva lista") { newList() }
+        h.item(R.drawable.ic_dislike, "Temas bloqueados", valor = "${Music.blocked(this).size}") { tab = 4; openName = null; render() }
+        h.item(R.drawable.ic_play_small, "Ir a YouTube (videos)") { startActivity(android.content.Intent(this, YouTubeActivity::class.java)) }
+        h.seccion("Cuenta")
+        if (cuenta != null) h.item(R.drawable.ic_stop, "Cerrar sesión", sub = cuenta, color = Color.parseColor("#FF8A8A")) {
+            CuentaUi.cerrar(this, RED) { inicio = emptyList(); pedirInicio(); render() }
+        } else h.item(R.drawable.ic_person, "Iniciar sesión con Google", sub = "Tu música y recomendaciones", color = RED) {
+            CuentaUi.iniciar(this, RED) { inicio = emptyList(); pedirInicio(); render() }
+        }
+        h.show()
+    }
 
     private fun tv(t: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply {
         text = t; textSize = size; setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD)
@@ -78,15 +169,7 @@ class MusicActivity : Activity() {
     private fun render() {
         col.removeAllViews()
 
-        // ----- encabezado -----
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_note_white)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(RED) }
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }, LinearLayout.LayoutParams(dp(44), dp(44)))
-        head.addView(tv("Mi música", 26f, bold = true).apply { setPadding(dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
-        add(head, 18)
+        pintarBarra()
 
         // ----- reproductor (el mismo de la galería) -----
         player = null
@@ -100,39 +183,16 @@ class MusicActivity : Activity() {
         // ----- adentro de una lista -----
         openName?.let { renderList(it); return }
 
-        // ----- pestañas -----
         val favs = Music.favorites(this); val lists = Music.listNames(this); val bl = Music.blocked(this)
-        // botones de pestaña: mismo ancho, centrados, con ícono; el elegido en rojo
-        val tabs = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = round(Color.parseColor("#1A1A1A"), 18); setPadding(dp(4), dp(4), dp(4), dp(4))
+        fun titulo(t: String, sub: String? = null) {
+            add(tv(t, 24f, bold = true), if (sub == null) 12 else 2)
+            if (sub != null) add(tv(sub, 13f, GRAY), 12)
         }
-        data class T(val label: String, val n: Int, val icon: Int)
-        listOf(T("Explorar", -1, R.drawable.ic_search), T("Me gusta", favs.size, R.drawable.ic_like), T("Listas", lists.size, R.drawable.ic_library),
-               T("Bloqueados", bl.size, R.drawable.ic_dislike)).forEachIndexed { i, t ->
-            val sel = i == tab
-            val b = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                background = round(if (sel) RED else Color.TRANSPARENT, 14)
-                setPadding(dp(4), dp(10), dp(4), dp(10))
-                isClickable = true
-                foreground = android.util.TypedValue().let { v ->
-                    theme.resolveAttribute(android.R.attr.selectableItemBackground, v, true); getDrawable(v.resourceId)
-                }
-                setOnClickListener { tab = i; render() }
-                addView(ImageView(this@MusicActivity).apply {
-                    setImageResource(t.icon); setColorFilter(if (sel) Color.WHITE else GRAY)
-                }, LinearLayout.LayoutParams(dp(22), dp(22)))
-                addView(tv(t.label, 14f, if (sel) Color.WHITE else GRAY, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
-                if (t.n >= 0) addView(tv("${t.n}", 12f, if (sel) Color.parseColor("#FFD6DC") else Color.parseColor("#777777")).apply { gravity = Gravity.CENTER })
-            }
-            tabs.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
-        }
-        add(tabs, 18)
 
         when (tab) {
             0 -> explorar()
             1 -> {
+                titulo("Me gusta", "${favs.size} ${if (favs.size == 1) "tema" else "temas"}")
                 if (favs.isEmpty()) empty("Todavía no hay temas", "Tocá Me gusta mientras suena un tema y aparece acá.")
                 else {
                     val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -143,11 +203,19 @@ class MusicActivity : Activity() {
                 }
             }
             2 -> {
+                titulo("Listas", "${lists.size} ${if (lists.size == 1) "lista" else "listas"}")
                 add(pill("Nueva lista", false, R.drawable.ic_playlist_add) { newList() }, 14)
                 if (lists.isEmpty()) empty("Sin listas todavía", "Creá una lista o tocá Lista mientras suena un tema.")
                 lists.forEach { name -> listRow(name) }
             }
+            3 -> {
+                val hist = Music.history(this, "hm")
+                titulo("Historial", "Lo último que escuchaste")
+                if (hist.isEmpty()) empty("Todavía no escuchaste nada", "Lo que escuches va a aparecer acá.")
+                hist.forEach { t -> trackRow(t) }
+            }
             else -> {
+                titulo("Bloqueados", "No vuelven a sonar")
                 if (bl.isEmpty()) empty("No hay temas bloqueados", "Los temas con No me gusta se saltean solos y aparecen acá.")
                 bl.forEach { t -> trackRow(t, listOf<Pair<String, () -> Unit>>("Desbloquear" to { Music.unblock(this, t.id); render() })) }
             }
@@ -265,10 +333,7 @@ class MusicActivity : Activity() {
     }
 
     private fun newList() {
-        val et = EditText(this).apply { hint = "Ej: Para el auto"; setPadding(dp(20), dp(16), dp(20), dp(16)) }
-        AlertDialog.Builder(this).setTitle("Nueva lista").setView(et)
-            .setPositiveButton("Crear") { _, _ -> val n = et.text.toString().trim(); if (n.isNotEmpty()) { Music.createList(this, n); render() } }
-            .setNegativeButton("Cancelar", null).show()
+        Hoja.preguntar(this, "Nueva lista", "Ej: Para el auto", boton = "Crear", acento = RED) { n -> Music.createList(this, n); tab = 2; render() }
     }
 
     // ---------- pantalla de una lista ----------
@@ -282,12 +347,12 @@ class MusicActivity : Activity() {
     private var shownState = ""
     private fun nowState() = "${Engine.hayAlgo()}|${Engine.music}"
 
-    override fun onPause() { super.onPause(); ticker.removeCallbacks(tick) }
+    override fun onPause() { super.onPause(); ticker.removeCallbacks(tick); teleUi.alIrse() }
     override fun onPostResume() { super.onPostResume(); ticker.removeCallbacks(tick); ticker.post(tick) }
 
     @Deprecated("Activity API")
     override fun onBackPressed() {
-        if (openName != null) { openName = null; render() } else @Suppress("DEPRECATION") super.onBackPressed()
+        if (openName != null) { openName = null; render() } else if (tab != 0) { tab = 0; render() } else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     private fun renderList(name: String) {
@@ -327,25 +392,19 @@ class MusicActivity : Activity() {
 
     private fun listMenu(name: String) {
         val l = Music.list(this, name)
-        val items = listOf<Pair<String, () -> Unit>>(
-            "Reproducir todo" to { Music.playAll(this, l, false) },
-            "Aleatorio" to { Music.playAll(this, l, true) },
-            "Cambiar nombre" to {
-                val et = EditText(this).apply { setText(name); setPadding(dp(20), dp(16), dp(20), dp(16)) }
-                AlertDialog.Builder(this).setTitle("Cambiar nombre").setView(et)
-                    .setPositiveButton("Guardar") { _, _ ->
-                        val n = et.text.toString().trim()
-                        Music.renameList(this, name, n)
-                        if (n.isNotEmpty() && n in Music.listNames(this)) openName = n
-                        render()
-                    }.setNegativeButton("Cancelar", null).show()
-            },
-            "Borrar lista" to {
-                AlertDialog.Builder(this).setMessage("¿Borrar la lista \"$name\"?")
-                    .setPositiveButton("Borrar") { _, _ -> Music.deleteList(this, name); openName = null; render() }
-                    .setNegativeButton("No", null).show()
-            },
-        )
-        AlertDialog.Builder(this).setTitle(name).setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
+        val h = Hoja(this, name, "Lista · ${l.size} temas", acento = RED)
+        h.item(R.drawable.ic_play_white, if (Tele.conectada) "Reproducir en la tele" else "Reproducir todo") { Music.playAll(this, l, false) }
+        h.item(R.drawable.ic_shuffle, "Aleatorio") { Music.playAll(this, l, true) }
+        h.item(R.drawable.ic_settings, "Cambiar nombre") {
+            Hoja.preguntar(this, "Cambiar nombre", "Nombre de la lista", name, acento = RED) { n ->
+                Music.renameList(this, name, n)
+                if (n in Music.listNames(this)) openName = n
+                render()
+            }
+        }
+        h.item(R.drawable.ic_block, "Borrar lista", color = Color.parseColor("#FF8A8A")) {
+            Hoja.confirmar(this, "¿Borrar la lista \"$name\"?", "Borrar", RED) { Music.deleteList(this, name); openName = null; render() }
+        }
+        h.show()
     }
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Igual que antes para las pantallas; los cartelitos (diálogos) pasan a ser oscuros y redondeados. -->
+    <style name="Tema" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:alertDialogTheme">@style/Dialogo</item>
+    </style>
+    <style name="Dialogo" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialogo_fondo</item>
+        <item name="android:colorBackground">#212121</item>
+        <item name="android:colorAccent">#2EC4B6</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#BBBBBB</item>
+        <item name="android:textColorHint">#888888</item>
+    </style>
+</resources>

@@ -102,7 +102,7 @@ object AppLog {
             val f = File(a.cacheDir, "reporte_juegos_sin_publicidad.txt").apply { writeText(text) }
             a.runOnUiThread {
                 val tv = TextView(a).apply {
-                    this.text = text.takeLast(20000); textSize = 11f; setTextIsSelectable(true)
+                    this.text = text.takeLast(20000); textSize = 11f; setTextIsSelectable(true); setTextColor(android.graphics.Color.parseColor("#DDDDDD"))
                     setPadding(30, 20, 30, 20)
                 }
                 AlertDialog.Builder(a)

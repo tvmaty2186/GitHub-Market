@@ -1,6 +1,7 @@
 package ar.maty.juegossinpublicidad
 
 import android.content.Context
+import android.graphics.Color
 import android.content.Intent
 import android.net.Uri
 import org.json.JSONArray
@@ -138,53 +139,59 @@ object Music {
     /** Elegir una lista (o crear una nueva) para agregar el tema. */
     fun pickList(a: android.app.Activity, t: Track, done: () -> Unit = {}) {
         val names = listNames(a)
-        val opts = (names.map { "$it  ·  ${list(a, it).size}" } + "+  Crear lista nueva").toTypedArray()
-        android.app.AlertDialog.Builder(a).setTitle("Agregar \"${t.title}\" a…").setItems(opts) { _, w ->
-            if (w == names.size) {
-                val et = android.widget.EditText(a).apply { hint = "Nombre de la lista"; setPadding(50, 40, 50, 40) }
-                android.app.AlertDialog.Builder(a).setTitle("Nueva lista").setView(et)
-                    .setPositiveButton("Crear y agregar") { _, _ ->
-                        val n = et.text.toString().trim()
-                        if (n.isNotEmpty()) { createList(a, n); addToList(a, n, t); toast(a, "Agregado a $n"); done() }
-                    }.setNegativeButton("Cancelar", null).show()
-            } else {
-                toast(a, if (addToList(a, names[w], t)) "Agregado a ${names[w]}" else "Ya estaba en ${names[w]}"); done()
+        val h = Hoja(a, "Agregar a una lista", t.title, acento = Hoja.ROJO)
+        names.forEach { n ->
+            h.item(R.drawable.ic_library, n, sub = "${list(a, n).size} temas") {
+                toast(a, if (addToList(a, n, t)) "Agregado a $n" else "Ya estaba en $n"); done()
             }
-        }.show()
+        }
+        h.item(R.drawable.ic_playlist_add, "Crear lista nueva", color = Hoja.ROJO) {
+            Hoja.preguntar(a, "Nueva lista", "Ej: Para el auto", boton = "Crear y agregar", acento = Hoja.ROJO) { n ->
+                createList(a, n); addToList(a, n, t); toast(a, "Agregado a $n"); done()
+            }
+        }
+        h.show()
     }
 
-    private fun toast(a: android.app.Activity, s: String) = android.widget.Toast.makeText(a, s, android.widget.Toast.LENGTH_SHORT).show()
+    private fun toast(a: Context, s: String) = android.widget.Toast.makeText(a, s, android.widget.Toast.LENGTH_SHORT).show()
 
     /** Menú de los 3 puntitos para un tema. */
     fun menu(a: android.app.Activity, t: Track, extra: List<Pair<String, () -> Unit>> = emptyList(), done: () -> Unit = {}) {
         val fav = isFavorite(a, t.id)
-        val items = mutableListOf<Pair<String, () -> Unit>>(
-            "Reproducir ahora" to { playOne(a, t) },
-            (if (fav) "Quitar de Me gusta" else "Me gusta") to { toggleFavorite(a, t); done() },
-            "Agregar a una lista…" to { pickList(a, t, done) },
-            "Mix de temas parecidos" to { mix(a, t) },
-            "Compartir tema" to {
-                a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, "${t.title} — ${t.artist}\nhttps://music.youtube.com/watch?v=${t.id}"), "Compartir tema"))
-            },
-            "No me gusta (no volver a escuchar)" to {
-                if (Engine.currentId == t.id) dislikeCurrent(a) else block(a, t); toast(a, "Bloqueado"); done()
-            },
-        )
-        items.addAll(extra)
-        android.app.AlertDialog.Builder(a).setTitle(t.title).setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
+        val h = Hoja(a, t.title, t.artist.ifBlank { null }, acento = Hoja.ROJO)
+        h.item(R.drawable.ic_play_white, if (Tele.conectada) "Escuchar en la tele" else "Reproducir ahora") { playOne(a, t) }
+        h.item(R.drawable.ic_mix, "Mix de temas parecidos") { mix(a, t) }
+        h.item(if (fav) R.drawable.ic_like else R.drawable.ic_like_outline, if (fav) "Quitar de Me gusta" else "Me gusta") { toggleFavorite(a, t); done() }
+        h.item(R.drawable.ic_playlist_add, "Agregar a una lista") { pickList(a, t, done) }
+        if (!Tele.conectada) h.item(R.drawable.ic_cast, "Escuchar en la tele") { TeleUi.de(a)?.abrir(t) }
+        h.item(R.drawable.ic_share, "Compartir") {
+            a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "${t.title} — ${t.artist}\nhttps://music.youtube.com/watch?v=${t.id}"), "Compartir tema"))
+        }
+        extra.forEach { (txt, f) -> h.item(R.drawable.ic_library, txt) { f() } }
+        h.item(R.drawable.ic_dislike, "No me gusta (no volver a escuchar)", color = Color.parseColor("#FF8A8A")) {
+            if (Engine.currentId == t.id) dislikeCurrent(a) else block(a, t); toast(a, "Bloqueado"); done()
+        }
+        h.show()
     }
 
     // ---------- reproducir ----------
 
     /** Un tema y después la radio de temas parecidos. */
-    fun playOne(c: Context, t: Track) = Engine.playMix(c, t)
+    fun playOne(c: Context, t: Track) {
+        if (Tele.conectada) { Tele.ver(t); toast(c, "En la tele: ${t.title}"); return }
+        Engine.playMix(c, t)
+    }
 
     /** Radio infinita de temas parecidos (mix de YouTube). */
     fun mix(c: Context, t: Track) = Engine.playMix(c, t)
 
     fun playAll(c: Context, tracks: List<Track>, shuffle: Boolean, startId: String? = null) {
         if (tracks.none { !isBlocked(c, it.id) }) return
+        if (Tele.conectada) {
+            val l = tracks.filter { !isBlocked(c, it.id) }.let { if (shuffle) it.shuffled() else it }
+            Tele.ver(l[0], 0, l.drop(1)); toast(c, "En la tele: ${l[0].title}"); return
+        }
         Engine.playTracks(c, tracks, shuffle, startId)
     }
 }

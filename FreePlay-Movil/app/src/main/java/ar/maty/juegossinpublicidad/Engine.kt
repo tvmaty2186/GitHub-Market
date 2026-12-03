@@ -246,6 +246,12 @@ object Engine {
         playVideo(c, t)
     }
 
+    /** Un tema (con su radio) desde un momento dado. */
+    fun playMusicaDesde(c: Context, t: Track, ms: Long) {
+        reintentoEn = ms.coerceAtLeast(0)
+        playMix(c, t)
+    }
+
     private fun cargar(c: Context) {
         val p = player(c)
         val t = queue.getOrNull(qPos) ?: return
