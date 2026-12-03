@@ -167,6 +167,17 @@ android {
             applicationId "org.smarttube.stable"
             targetSdkVersion project.properties.compileSdkVersion
         }
+        // Variante propia: reemplaza a "Juegos sin publicidad TV" en los televisores.
+        // Mismo paquete y misma firma que la app vieja, así se instala encima como una actualización.
+        stjuegos {
+            applicationId "ar.maty.juegossinpublicidad.tv"
+            minSdkVersion 21
+            targetSdkVersion project.properties.compileSdkVersion
+            versionCode project.hasProperty('vc') ? project.property('vc').toInteger() : 1000
+            versionNameSuffix "-tv"
+            // Los módulos de librería no conocen esta variante: usan la de F-Droid (sin Firebase).
+            matchingFallbacks = ['stfdroid']
+        }
         stfdroid {
             applicationId "app.smarttube.fdroid"
             minSdkVersion 21

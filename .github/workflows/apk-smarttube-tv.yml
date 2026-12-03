@@ -1,0 +1,89 @@
+name: APK SmartTube TV (reemplaza a Juegos sin publicidad TV)
+
+# Compila SmartTube (carpeta SmartTube/) con el paquete y la firma de la app de TV vieja,
+# y lo publica en el mismo release. Así los televisores que tienen "Juegos sin publicidad TV"
+# reciben SmartTube como una actualización más, y después SmartTube se actualiza solo desde acá.
+on:
+  push:
+    paths:
+      - 'SmartTube/**'
+      - '.github/workflows/apk-smarttube-tv.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: SmartTube
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Compilar SmartTube para TV
+        run: |
+          # Tiene que ser mayor que cualquier versión de la app de TV vieja (iban por 300+).
+          VC=$((1000 + ${{ github.run_number }}))
+          echo "VC=$VC" >> $GITHUB_ENV
+          {
+            echo "storeFile=$PWD/smarttubetv/juegos.jks"
+            echo "storePassword=juegos123"
+            echo "keyAlias=juegos"
+            echo "keyPassword=juegos123"
+          } > keystore.properties
+          chmod +x gradlew
+          ./gradlew assembleStjuegosRelease -Pvc=$VC --no-daemon || (sleep 60 && ./gradlew assembleStjuegosRelease -Pvc=$VC --no-daemon)
+          ls -la smarttubetv/build/outputs/apk/stjuegos/release/
+
+      - name: Preparar archivos
+        run: |
+          OUT=smarttubetv/build/outputs/apk/stjuegos/release
+          mkdir -p publicar
+          # Mismo nombre que usaba la app vieja: su actualizador baja este archivo.
+          cp $OUT/*_armeabi-v7a.apk publicar/JuegosSinPublicidad-TV.apk
+          cp $OUT/*_arm64-v8a.apk publicar/SmartTube-TV-arm64.apk
+          echo "$VC" > publicar/version-tv.txt
+          VN=$(grep -m1 'versionName' smarttubetv/build.gradle | awk -F'"' '{print $2}')-tv
+          BASE=https://github.com/${{ github.repository }}/releases/download/apk-juegos
+          # Manifiesto que lee el actualizador propio de SmartTube.
+          cat > publicar/smarttube_tv.json <<JSON
+          {
+            "package": {
+              "downloadUrlList": ["$BASE/JuegosSinPublicidad-TV.apk"],
+              "downloadUrlList_arm64-v8a": ["$BASE/SmartTube-TV-arm64.apk"]
+            },
+            "$VN.$VC": {
+              "versionCode": $VC,
+              "changelog": ["SmartTube compilado desde tu repo (versión $VN, compilación $VC)"]
+            }
+          }
+          JSON
+          cat publicar/smarttube_tv.json
+          ls -la publicar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartTube-TV-${{ env.VC }}
+          path: SmartTube/publicar/*
+
+      - name: Publicar en el release (la tele lo toma como actualización)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd publicar
+          gh release view apk-juegos >/dev/null 2>&1 || gh release create apk-juegos --title "Juegos sin publicidad" --notes "Celular: JuegosSinPublicidad.apk. Televisor Android: JuegosSinPublicidad-TV.apk." --target "${{ github.sha }}"
+          # Primero los APK y el manifiesto, al final el número de versión (si no, la tele podría ver la versión nueva antes que el archivo).
+          gh release upload apk-juegos JuegosSinPublicidad-TV.apk SmartTube-TV-arm64.apk smarttube_tv.json --clobber
+          gh release upload apk-juegos version-tv.txt --clobber

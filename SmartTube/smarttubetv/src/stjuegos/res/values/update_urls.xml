@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Las actualizaciones salen de tu repo, no del de SmartTube original -->
+    <string-array name="update_urls">
+        <item>https://github.com/tvmaty2186/GitHub-Market/releases/download/apk-juegos/smarttube_tv.json</item>
+    </string-array>
+</resources>
