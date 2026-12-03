@@ -77,7 +77,7 @@ class MainActivity : Activity() {
     }
 
     private fun askUsageOnce() {
-        if (Config.usageGranted(this) || Config.askedUsage(this)) return
+        return   // el permiso de uso ahora es opcional: no se insiste (en algunos celulares no se puede dar)
         Config.setAskedUsage(this)
         Config.explainUsage(this)
     }
@@ -114,7 +114,7 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(10), dp(16), dp(10))
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10); bottomMargin = dp(20) })
 
-        if (Config.games(this).isNotEmpty() && !Config.usageGranted(this)) {
+        if (false) {   // ya no se pide: sin el permiso la protección queda prendida y funciona igual
             col.addView(TextView(this).apply {
                 text = "Falta un permiso para bloquear bien la publicidad · Activar"
                 textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(Config.BLUE)

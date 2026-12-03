@@ -24,7 +24,7 @@ class WelcomeActivity : Activity() {
         private fun p(c: Context) = c.getSharedPreferences("cfg", Context.MODE_PRIVATE)
         fun done(c: Context) = p(c).getBoolean("welcomeDone", false)
         fun setDone(c: Context) = p(c).edit().putBoolean("welcomeDone", true).apply()
-        fun allOk(c: Context) = Config.games(c).isNotEmpty() && VpnService.prepare(c) == null && Config.usageGranted(c)
+        fun allOk(c: Context) = Config.games(c).isNotEmpty() && VpnService.prepare(c) == null   // el permiso de uso es opcional
     }
 
     private lateinit var col: LinearLayout
@@ -73,7 +73,9 @@ class WelcomeActivity : Activity() {
             })
         }
         val restricted = Build.VERSION.SDK_INT >= 33
-        step(3, "Activar el permiso para el bloqueo de publicidad",
+        step(3, "Apagado automático (opcional)",
+            "Sirve para que la protección se apague sola al salir de los juegos. Si tu celular no te deja activarlo, no pasa nada: " +
+            "la protección queda prendida y todo funciona igual (WhatsApp y llamadas incluidos).\n\n" +
             if (restricted) "Como la app no viene de Play Store, Android pide destrabarlo primero:\n" +
                 "1. Tocá \"Destrabar\" → arriba a la derecha los 3 puntitos → \"Permitir ajustes restringidos\".\n" +
                 "2. Volvé y tocá \"Activar\" → prendé \"Juegos sin publicidad\"."
@@ -91,7 +93,7 @@ class WelcomeActivity : Activity() {
             if (!auto) addButton(button("Configurar Android Auto", false) { AutoSetup.start(this) { render() } })
         }
 
-        val all = games && vpn && perm
+        val all = games && vpn
         col.addView(button(if (all) "¡Listo! Ir a mis juegos" else "Terminar después", all) {
             WelcomeActivity.setDone(this)
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))

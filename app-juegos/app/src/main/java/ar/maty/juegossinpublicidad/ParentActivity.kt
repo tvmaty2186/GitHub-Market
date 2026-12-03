@@ -205,8 +205,8 @@ class ParentActivity : Activity() {
         col.addView(title("Herramientas"))
         addFull(btn("Compartir la app", filled = true) { Updater.share(this) })
         addFull(btn("Buscar actualizaciones") { Updater.check(this, manual = true) })
-        addFull(btn(if (Config.usageGranted(this)) "Permiso para el bloqueo de publicidad: activado"
-                    else "Activar permiso para el bloqueo de publicidad", filled = !Config.usageGranted(this)) {
+        addFull(btn(if (Config.usageGranted(this)) "Apagado automático de la protección: activado"
+                    else "Apagado automático de la protección (opcional)", filled = false) {
             if (Config.usageGranted(this)) Toast.makeText(this, "El permiso ya está activado", Toast.LENGTH_SHORT).show()
             else startActivity(Intent(this, WelcomeActivity::class.java))
         })
