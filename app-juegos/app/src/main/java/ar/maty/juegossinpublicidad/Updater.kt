@@ -69,7 +69,7 @@ object Updater {
         if (a.isFinishing) return
         AlertDialog.Builder(a)
             .setTitle("Hay una versión nueva")
-            .setMessage("Hay una actualización de Juegos sin publicidad. ¿La descargo e instalo ahora?")
+            .setMessage("Hay una actualización de FreePlay. ¿La descargo e instalo ahora?")
             .setPositiveButton("Actualizar") { _, _ -> download(a) }
             .setNegativeButton("Más tarde", null)
             .show()
@@ -126,7 +126,7 @@ object Updater {
     }
 
     fun share(a: Activity) {
-        val text = "Te paso \"Juegos sin publicidad\": una app gratis para jugar sin anuncios. Bloquea la publicidad " +
+        val text = "Te paso \"FreePlay\": una app gratis para jugar sin anuncios. Bloquea la publicidad " +
             "de los juegos (incluida la de adultos y apuestas). WhatsApp y las llamadas siguen andando normal.\n\n" +
             "Descargala desde el celular acá:\n$APK_URL\n\n" +
             "Al instalarla, si el celular pregunta, tocá \"Permitir\" / \"Instalar de todas formas\"."

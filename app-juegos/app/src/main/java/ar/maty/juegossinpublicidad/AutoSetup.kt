@@ -44,7 +44,7 @@ object AutoSetup {
             step(a, 2, "Activá \"Fuentes desconocidas\"",
                 "En Android Auto, arriba a la derecha, tocá los 3 puntitos ⋮ → \"Configuración de desarrollador\".\n\nBuscá \"Fuentes desconocidas\" y activala.\n\nAndroid Auto pide esto para todas las apps que no vienen de Play Store.") {
                 step(a, 3, "Conectá el celular al auto",
-                    "\"Juegos sin publicidad\" va a aparecer en la lista de apps del auto.\n\nSi no la ves: en los ajustes de Android Auto entrá a \"Personalizar menú de apps\" (o \"Personalizar launcher\") y activala.", last = true) {
+                    "\"FreePlay\" va a aparecer en la lista de apps del auto.\n\nSi no la ves: en los ajustes de Android Auto entrá a \"Personalizar menú de apps\" (o \"Personalizar launcher\") y activala.", last = true) {
                     setDone(a); onDone()
                     Toast.makeText(a, "¡Listo para el auto!", Toast.LENGTH_SHORT).show()
                 }

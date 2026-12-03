@@ -78,8 +78,8 @@ class WelcomeActivity : Activity() {
             "la protección queda prendida y todo funciona igual (WhatsApp y llamadas incluidos).\n\n" +
             if (restricted) "Como la app no viene de Play Store, Android pide destrabarlo primero:\n" +
                 "1. Tocá \"Destrabar\" → arriba a la derecha los 3 puntitos → \"Permitir ajustes restringidos\".\n" +
-                "2. Volvé y tocá \"Activar\" → prendé \"Juegos sin publicidad\"."
-            else "Tocá \"Activar\" y prendé \"Juegos sin publicidad\".", perm) {
+                "2. Volvé y tocá \"Activar\" → prendé \"FreePlay\"."
+            else "Tocá \"Activar\" y prendé \"FreePlay\".", perm) {
             if (!perm) {
                 if (restricted) addButton(button("Destrabar", false) {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))

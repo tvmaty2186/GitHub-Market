@@ -70,7 +70,7 @@ class BlockerVpnService : VpnService() {
         if (games.isEmpty()) { stopSelf(); return }
         loadLists()
         val builder = Builder()
-            .setSession("Juegos sin publicidad")
+            .setSession("FreePlay")
             .addAddress("10.111.222.1", 24)
             .addDnsServer(FAKE_DNS)
             .addRoute(FAKE_DNS, 32)

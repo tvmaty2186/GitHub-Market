@@ -65,7 +65,7 @@ object AppLog {
 
     fun build(c: Context): String {
         val sb = StringBuilder()
-        sb.append("=== REPORTE Juegos sin publicidad ===\n")
+        sb.append("=== REPORTE FreePlay ===\n")
         sb.append("Fecha: ${Date()}\n")
         sb.append("Versión app: ").append(try { c.packageManager.getPackageInfo(c.packageName, 0).versionName } catch (_: Exception) { "?" }).append('\n')
         sb.append("Celular: ${Build.MANUFACTURER} ${Build.MODEL} — Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n")
@@ -111,7 +111,7 @@ object AppLog {
                         val uri = FileProvider.getUriForFile(a, a.packageName + ".files", f)
                         a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(Intent.EXTRA_STREAM, uri)
-                            .putExtra(Intent.EXTRA_SUBJECT, "Reporte Juegos sin publicidad")
+                            .putExtra(Intent.EXTRA_SUBJECT, "Reporte FreePlay")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Mandar reporte"))
                     }
                     .setNeutralButton("Copiar") { _, _ ->

@@ -17,7 +17,7 @@ android {
         buildConfigField("boolean", "TV", tv.toString())
         // La de la tele es otra app: nunca se instala encima de la del celular ni al revés.
         applicationId = if (tv) "ar.maty.juegossinpublicidad.tv" else "ar.maty.juegossinpublicidad"
-        manifestPlaceholders["etiqueta"] = if (tv) "Juegos sin publicidad TV" else "Juegos sin publicidad"
+        manifestPlaceholders["etiqueta"] = if (tv) "Juegos sin publicidad TV" else "FreePlay"
         minSdk = 26
         targetSdk = 34
         versionCode = ((project.findProperty("vc") as String?)?.toInt() ?: 6)

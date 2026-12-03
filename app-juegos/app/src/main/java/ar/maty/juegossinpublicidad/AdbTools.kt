@@ -60,7 +60,7 @@ object AdbTools {
                 cert = cf.inputStream().use { CertificateFactory.getInstance("X.509").generateCertificate(it) }
             } else {
                 val kp = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
-                val name = X500Name("CN=Juegos sin publicidad")
+                val name = X500Name("CN=FreePlay")
                 val now = System.currentTimeMillis()
                 val holder = JcaX509v3CertificateBuilder(
                     name, BigInteger.valueOf(now), Date(now - 86_400_000L),
@@ -158,7 +158,7 @@ object AdbTools {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Modo técnico", NotificationManager.IMPORTANCE_HIGH))
         val b = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Juegos sin publicidad")
+            .setContentTitle("FreePlay")
             .setAutoCancel(text != null)
         if (text == null) {
             val ri = RemoteInput.Builder("code").setLabel("Código de 6 números").build()
