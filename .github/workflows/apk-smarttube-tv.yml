@@ -7,7 +7,6 @@ on:
   push:
     paths:
       - 'SmartTube/**'
-      - '!SmartTube/freeplay-movil/**'
       - '.github/workflows/apk-smarttube-tv.yml'
   workflow_dispatch:
 
