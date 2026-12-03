@@ -240,6 +240,12 @@ object Engine {
         playTracks(c, listOf(t), esMusica = false)
     }
 
+    /** Un video desde un momento dado (por ejemplo, al traerlo de vuelta de la tele). */
+    fun playVideoDesde(c: Context, t: Track, ms: Long) {
+        reintentoEn = ms.coerceAtLeast(0)
+        playVideo(c, t)
+    }
+
     private fun cargar(c: Context) {
         val p = player(c)
         val t = queue.getOrNull(qPos) ?: return

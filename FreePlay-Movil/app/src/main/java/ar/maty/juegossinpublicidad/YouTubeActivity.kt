@@ -56,6 +56,10 @@ class YouTubeActivity : Activity() {
     private var fullScreen = false
     private var capChip: TextView? = null
     private lateinit var nav: LinearLayout
+    private lateinit var teleBar: LinearLayout
+    private lateinit var teleTv: TextView
+    private lateinit var telePlay: ImageView
+    private lateinit var castBtn: ImageView
     private val navBtns = ArrayList<Pair<ImageView, TextView>>()
     /** Botón de abajo elegido: 0 Inicio · 1 Shorts · 2 Historial · 3 Tú (-1: una búsqueda u otra lista). */
     private var tabSel = 0
@@ -99,6 +103,12 @@ class YouTubeActivity : Activity() {
             }
         }
         bar.addView(search, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        castBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_cast); setColorFilter(Color.WHITE); setPadding(dp(10), dp(10), dp(10), dp(10))
+            contentDescription = "Ver en la tele"
+            setOnClickListener { tele() }
+        }
+        bar.addView(castBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
         bar.addView(ImageView(this).apply {
             setImageResource(R.drawable.ic_search); setColorFilter(Color.WHITE); setPadding(dp(10), dp(10), dp(10), dp(10))
             setOnClickListener { buscar() }
@@ -133,6 +143,7 @@ class YouTubeActivity : Activity() {
         }.also { botones.addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) }) }
         chip(R.drawable.ic_prev, "") { Engine.prev() }
         chip(R.drawable.ic_next, "Siguiente") { Engine.next() }
+        chip(R.drawable.ic_cast, "Tele") { tele() }
         capChip = chip(R.drawable.ic_library, "Capítulos") { capitulos() }
         chip(R.drawable.ic_more, "Comentarios") { comentarios() }
         chip(R.drawable.ic_home, "Canal") { verCanal() }
@@ -173,6 +184,25 @@ class YouTubeActivity : Activity() {
             navBtns += iv to tv
             nav.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
         }
+        // ----- "en la tele": aparece mientras se transmite -----
+        teleBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#0B3D3A")); setPadding(dp(12), dp(6), dp(6), dp(6))
+            visibility = View.GONE
+            setOnClickListener { controlTele() }
+        }
+        teleBar.addView(ImageView(this).apply { setImageResource(R.drawable.ic_cast); setColorFilter(TURQUESA) }, LinearLayout.LayoutParams(dp(24), dp(24)))
+        teleTv = TextView(this).apply { textSize = 13f; setTextColor(Color.WHITE); maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(10), 0, dp(6), 0) }
+        teleBar.addView(teleTv, LinearLayout.LayoutParams(0, -2, 1f))
+        telePlay = ImageView(this).apply { setColorFilter(Color.WHITE); setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { Tele.alternar() } }
+        teleBar.addView(telePlay, LinearLayout.LayoutParams(dp(42), dp(42)))
+        teleBar.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_stop); setColorFilter(Color.WHITE); setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = "Dejar de transmitir"
+            setOnClickListener { dejarTele(false) }
+        }, LinearLayout.LayoutParams(dp(42), dp(42)))
+        outer.addView(teleBar, LinearLayout.LayoutParams(-1, -2))
+
         outer.addView(nav, LinearLayout.LayoutParams(-1, -2))
         setContentView(outer)
 
@@ -368,6 +398,7 @@ class YouTubeActivity : Activity() {
     }
 
     private fun elegir(t: Track) {
+        if (Tele.conectada) { mandarATele(t, 0); return }
         busqueda = null; search.setText(""); mostrado = ""
         Engine.playVideo(this, t)
         scroll.scrollTo(0, 0)
@@ -377,6 +408,10 @@ class YouTubeActivity : Activity() {
     private fun menu(t: Track) {
         val items = listOf<Pair<String, () -> Unit>>(
             "Ver ahora" to { elegir(t) },
+            (if (Tele.conectada) "Ver en el celular" else "Ver en la tele") to {
+                if (Tele.conectada) { busqueda = null; search.setText(""); mostrado = ""; Engine.playVideo(this, t); render() }
+                else { teleDespues = t; tele() }
+            },
             "Escuchar como música (solo audio)" to { Engine.playMix(this, t); startActivity(Intent(this, MusicActivity::class.java)) },
             "Compartir" to {
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
@@ -610,12 +645,211 @@ class YouTubeActivity : Activity() {
     }
 
 
+    // ---------- ver en la tele (como "Transmitir" de YouTube) ----------
+
+    private val TURQUESA = Color.parseColor("#2EC4B6")
+    /** Video a mandar apenas se conecte (cuando se eligió "Ver en la tele" desde una lista). */
+    private var teleDespues: Track? = null
+    private var panelTele: android.app.AlertDialog? = null
+    private val alCambiarTele: () -> Unit = { pintarTele() }
+
+    private fun tituloEnTele(): String {
+        Tele.titulo?.let { return it }
+        val id = Tele.videoId ?: return "Nada todavía: elegí un video"
+        val t = (resultados + Engine.sugeridos + inicio.flatMap { it.temas } + Engine.fila()).firstOrNull { it.id == id }
+        if (t != null) Tele.titulo = t.title
+        return t?.title ?: "Un video"
+    }
+
+    private fun pintarTele() {
+        if (!::teleBar.isInitialized) return
+        val on = Tele.conectada
+        castBtn.setColorFilter(if (on) TURQUESA else Color.WHITE)
+        teleBar.visibility = if (on && !fullScreen && !inPip) View.VISIBLE else View.GONE
+        if (on) {
+            teleTv.text = "En ${Tele.actual?.nombre ?: "la tele"}: ${tituloEnTele()}"
+            telePlay.setImageResource(if (Tele.estado == 1 || Tele.estado == 3) R.drawable.ic_pause else R.drawable.ic_play_white)
+        }
+    }
+
+    /** Botón de la tele: si ya está transmitiendo abre el control; si no, elegir la tele. */
+    private fun tele() {
+        if (Tele.conectada) { controlTele(); return }
+        val teles = Tele.guardadas(this)
+        if (teles.isEmpty()) { agregarTele(); return }
+        val nombres = teles.map { "📺  ${it.nombre}" } + "➕  Agregar otra tele" + "🗑  Olvidar una tele"
+        android.app.AlertDialog.Builder(this).setTitle("Ver en la tele")
+            .setItems(nombres.toTypedArray()) { _, w ->
+                when {
+                    w < teles.size -> conectarTele(teles[w])
+                    w == teles.size -> agregarTele()
+                    else -> android.app.AlertDialog.Builder(this).setTitle("¿Cuál olvidar?")
+                        .setItems(teles.map { it.nombre }.toTypedArray()) { _, i -> Tele.olvidar(this, teles[i]); aviso("Listo, la olvidé") }.show()
+                }
+            }
+            .setNegativeButton("Cancelar") { _, _ -> teleDespues = null }
+            .show()
+    }
+
+    private fun agregarTele() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0) }
+        box.addView(TextView(this).apply {
+            textSize = 14f
+            text = "Se hace una sola vez por tele:\n\n" +
+                "• FreePlay en la tele: Configuración → Control remoto → Añadir dispositivo.\n" +
+                "• Tele con la app de YouTube: Ajustes → Vincular con código de TV.\n\n" +
+                "Escribí acá el código de 12 números que aparece en la tele:"
+        })
+        val et = EditText(this).apply {
+            hint = "123 456 789 012"; inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            textSize = 20f; isSingleLine = true
+        }
+        box.addView(et)
+        val estado = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#FF6B6B")); setPadding(0, dp(6), 0, 0) }
+        box.addView(estado)
+        val dlg = android.app.AlertDialog.Builder(this).setTitle("Agregar una tele").setView(box)
+            .setPositiveButton("Vincular", null)
+            .setNegativeButton("Cancelar") { _, _ -> teleDespues = null }
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val cod = et.text.toString().filter { it.isDigit() }
+                if (cod.length < 8) { estado.text = "Faltan números: el código tiene 12."; return@setOnClickListener }
+                estado.setTextColor(GRAY); estado.text = "Vinculando…"
+                Tele.vincular(this, cod) { p, err ->
+                    if (isDestroyed) return@vincular
+                    if (p == null) { estado.setTextColor(Color.parseColor("#FF6B6B")); estado.text = err; return@vincular }
+                    dlg.dismiss()
+                    conectarTele(p)
+                }
+            }
+        }
+        dlg.show()
+    }
+
+    private fun conectarTele(p: Tele.Pantalla) {
+        aviso("Conectando con ${p.nombre}…")
+        Tele.conectar(this, p) { err ->
+            if (isDestroyed) return@conectar
+            if (err != null) { teleDespues = null; android.app.AlertDialog.Builder(this).setTitle("No se pudo").setMessage(err).setPositiveButton("OK", null).show(); return@conectar }
+            aviso("Conectado a ${p.nombre}")
+            val pedido = teleDespues; teleDespues = null
+            when {
+                pedido != null -> mandarATele(pedido, 0)
+                Engine.hayAlgo() && !Engine.music && Engine.currentId != null -> {
+                    // lo que se estaba viendo sigue en la tele, en el mismo momento
+                    val t = Track(Engine.currentId!!, Engine.title ?: "", Engine.artist ?: "")
+                    mandarATele(t, Engine.currentMs())
+                }
+                else -> { pintarTele(); controlTele() }
+            }
+        }
+    }
+
+    private fun mandarATele(t: Track, desde: Long) {
+        if (Engine.playing) Engine.pause()
+        val sig = if (Engine.currentId == t.id) Engine.sugeridos else emptyList()
+        Tele.ver(t, desde, sig) { ok -> if (!ok && !isDestroyed) aviso("No llegó a la tele. Probá de nuevo.") }
+        aviso("Mandado a la tele: ${t.title}")
+        pintarTele()
+        if (panelTele?.isShowing != true) controlTele()
+    }
+
+    /** Volver a ver en el celular (desde donde iba en la tele) o solo cortar. */
+    private fun dejarTele(traerAlCelular: Boolean) {
+        val id = Tele.videoId; val ms = Tele.posicionMs(); val tit = tituloEnTele()
+        Tele.desconectar(true)
+        panelTele?.dismiss()
+        if (traerAlCelular && id != null) {
+            busqueda = null; search.setText(""); mostrado = ""
+            Engine.playVideoDesde(this, Track(id, tit, ""), ms)
+            render()
+        }
+        pintarTele()
+    }
+
+    /** El control remoto: pausa, adelantar, volumen, siguiente… */
+    private fun controlTele() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(4)) }
+        val tit = TextView(this).apply { textSize = 16f; setTypeface(typeface, Typeface.BOLD); maxLines = 3 }
+        val est = TextView(this).apply { textSize = 13f; setTextColor(GRAY); setPadding(0, dp(4), 0, dp(4)) }
+        val barra = android.widget.SeekBar(this).apply { max = 1000 }
+        val tiempos = TextView(this).apply { textSize = 12f; setTextColor(GRAY); gravity = Gravity.CENTER }
+        box.addView(tit); box.addView(est); box.addView(barra); box.addView(tiempos)
+        var tocando = false
+        barra.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: android.widget.SeekBar, p: Int, u: Boolean) {
+                if (u && Tele.duracionMs > 0) tiempos.text = "${fmt(Tele.duracionMs * p / 1000)} / ${fmt(Tele.duracionMs)}"
+            }
+            override fun onStartTrackingTouch(s: android.widget.SeekBar) { tocando = true }
+            override fun onStopTrackingTouch(s: android.widget.SeekBar) {
+                tocando = false
+                if (Tele.duracionMs > 0) Tele.ir(Tele.duracionMs * s.progress / 1000)
+            }
+        })
+        fun boton(fila: LinearLayout, icon: Int?, txt: String, grande: Boolean = false, f: () -> Unit) = TextView(this).apply {
+            text = txt; textSize = if (grande) 15f else 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            if (icon != null) Ui.start(this, icon, Color.WHITE, if (grande) 26 else 20)
+            background = round(Color.parseColor(if (grande) "#1E6F68" else "#333333"), 22)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { f() }
+        }.also { fila.addView(it, LinearLayout.LayoutParams(0, -2, if (grande) 1.4f else 1f).apply { setMargins(dp(4), dp(6), dp(4), dp(6)) }) }
+        val fila1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        boton(fila1, R.drawable.ic_prev, "") { Tele.anterior() }
+        boton(fila1, null, "−10s") { Tele.ir(Tele.posicionMs() - 10_000) }
+        val pp = boton(fila1, R.drawable.ic_pause, "", grande = true) { Tele.alternar() }
+        boton(fila1, null, "+10s") { Tele.ir(Tele.posicionMs() + 10_000) }
+        boton(fila1, R.drawable.ic_next, "") { Tele.siguiente() }
+        box.addView(fila1)
+        val fila2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        boton(fila2, null, "🔉 Bajar") { Tele.volumen((if (Tele.volumen < 0) 50 else Tele.volumen) - 10) }
+        val vol = TextView(this).apply { gravity = Gravity.CENTER; setTextColor(GRAY); textSize = 13f }
+        fila2.addView(vol, LinearLayout.LayoutParams(0, -2, 0.8f))
+        boton(fila2, null, "🔊 Subir") { Tele.volumen((if (Tele.volumen < 0) 50 else Tele.volumen) + 10) }
+        box.addView(fila2)
+        box.addView(TextView(this).apply {
+            textSize = 12f; setTextColor(GRAY); setPadding(dp(4), dp(8), dp(4), 0)
+            text = "Tocá cualquier video de la lista y se ve en la tele."
+        })
+
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        val pintar = object : Runnable {
+            override fun run() {
+                tit.text = tituloEnTele()
+                est.text = when {
+                    !Tele.conectada -> "Desconectado"
+                    else -> "En ${Tele.actual?.nombre ?: "la tele"} · " + when (Tele.estado) {
+                        1 -> "reproduciendo"; 2 -> "en pausa"; 3 -> "cargando…"; 0 -> "terminó"; else -> "esperando"
+                    }
+                }
+                Ui.start(pp, if (Tele.estado == 1 || Tele.estado == 3) R.drawable.ic_pause else R.drawable.ic_play_white, Color.WHITE, 26)
+                val d = Tele.duracionMs; val pos = Tele.posicionMs().coerceAtMost(if (d > 0) d else Long.MAX_VALUE)
+                if (!tocando) {
+                    barra.progress = if (d > 0) (pos * 1000 / d).toInt() else 0
+                    tiempos.text = if (d > 0) "${fmt(pos)} / ${fmt(d)}" else fmt(pos)
+                }
+                vol.text = if (Tele.volumen >= 0) "Volumen ${Tele.volumen}" else "Volumen"
+                if (panelTele?.isShowing == true) h.postDelayed(this, 500)
+            }
+        }
+        panelTele?.dismiss()
+        panelTele = android.app.AlertDialog.Builder(this).setTitle("📺 Control de la tele").setView(box)
+            .setPositiveButton("Cerrar", null)
+            .setNeutralButton("Ver en el celular") { _, _ -> dejarTele(true) }
+            .setNegativeButton("Dejar de transmitir") { _, _ -> dejarTele(false) }
+            .create()
+        panelTele!!.setOnDismissListener { h.removeCallbacks(pintar) }
+        panelTele!!.show()
+        h.post(pintar)
+    }
+
     // ---------- pantalla completa y ventanita ----------
 
     private fun setFull(on: Boolean) {
         fullScreen = on
         val visible = if (on || inPip) View.GONE else View.VISIBLE
         bar.visibility = visible; scroll.visibility = visible; nav.visibility = visible
+        teleBar.visibility = if (on || inPip || !Tele.conectada) View.GONE else View.VISIBLE
         info.visibility = if (on || inPip || !Engine.hayAlgo() || Engine.music) View.GONE else View.VISIBLE
         fullBtn.visibility = if (inPip) View.GONE else View.VISIBLE
         playerBox.layoutParams = (playerBox.layoutParams as LinearLayout.LayoutParams).apply {
@@ -675,6 +909,7 @@ class YouTubeActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Engine.oyentes.add(alCambiar)
+        Tele.escuchar(alCambiarTele); pintarTele()
         mostrado = ""
         render()
     }
@@ -682,6 +917,7 @@ class YouTubeActivity : Activity() {
     override fun onPause() {
         super.onPause()
         Engine.oyentes.remove(alCambiar)
+        Tele.dejarDeEscuchar(alCambiarTele)
     }
 
     override fun onStop() {

@@ -24,6 +24,7 @@ class App : Application() {
         super.onCreate()
         AppLog.install(this)
         Yt.init(this)
+        Tele.init(this)
     }
 }
 
