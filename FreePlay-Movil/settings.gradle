@@ -1,0 +1,26 @@
+// FreePlay para el CELULAR. Proyecto propio, aparte de la tele (SmartTube/).
+// Tiene su propia copia del motor de YouTube (MediaServiceCore) y del reproductor (exoplayer):
+// cambiar algo acá no toca la app de la tele, y al revés.
+rootProject.name = 'FreePlay-Movil'
+include ':app'
+
+gradle.ext.sharedModulesRoot = new File(settingsDir, 'SharedModules')
+gradle.ext.sharedModulesConstants = new File(gradle.ext.sharedModulesRoot, 'constants.gradle')
+include ':sharedutils', ':sharedtests', ':commons-io-2.8.0', ':j2v8'
+project(':sharedutils').projectDir = new File(settingsDir, 'SharedModules/sharedutils')
+project(':sharedtests').projectDir = new File(settingsDir, 'SharedModules/sharedtests')
+project(':commons-io-2.8.0').projectDir = new File(settingsDir, 'SharedModules/commons-io-2.8.0')
+project(':j2v8').projectDir = new File(settingsDir, 'SharedModules/j2v8')
+
+include ':mediaserviceinterfaces', ':youtubeapi'
+project(':mediaserviceinterfaces').projectDir = new File(settingsDir, 'MediaServiceCore/mediaserviceinterfaces')
+project(':youtubeapi').projectDir = new File(settingsDir, 'MediaServiceCore/youtubeapi')
+
+gradle.ext.exoplayerModulePrefix = 'exoplayer-'
+def exo = new File(settingsDir, 'exoplayer-amzn-2.10.6')
+['library-core': 'library/core', 'library-dash': 'library/dash', 'library-hls': 'library/hls',
+ 'library-sabr': 'library/sabr', 'library-ui': 'library/ui',
+ 'testutils': 'testutils', 'testutils-robolectric': 'testutils_robolectric'].each { name, dir ->
+    include ':exoplayer-' + name
+    project(':exoplayer-' + name).projectDir = new File(exo, dir)
+}

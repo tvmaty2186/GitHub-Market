@@ -1,11 +1,12 @@
 name: APK celular de PRUEBA (FreePlay sin Firefox)
 
-# Compila la app del celular nueva (SmartTube/freeplay-movil) y la sube a un release
-# de PRUEBA aparte. NO toca "apk-juegos": los celulares no la reciben hasta aprobarla.
+# Compila la app del celular (carpeta FreePlay-Movil/, proyecto propio, separado de la tele)
+# y la sube a un release de PRUEBA aparte. NO toca "apk-juegos": los celulares no la reciben hasta aprobarla.
+# Nada de SmartTube/ (la tele) dispara esta compilación, y esta no dispara la de la tele.
 on:
   push:
     paths:
-      - 'SmartTube/**'
+      - 'FreePlay-Movil/**'
       - '.github/workflows/apk-celular-prueba.yml'
   workflow_dispatch:
 
@@ -21,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: SmartTube
+        working-directory: FreePlay-Movil
     steps:
       - uses: actions/checkout@v4
 
@@ -37,19 +38,19 @@ jobs:
           VC=$((2000 + ${{ github.run_number }}))
           echo "VC=$VC" >> $GITHUB_ENV
           chmod +x gradlew
-          ./gradlew :freeplay-movil:assembleRelease -Pmovil -Pvc=$VC --no-daemon --stacktrace
-          ls -la freeplay-movil/build/outputs/apk/release/
+          ./gradlew :app:assembleRelease -Pvc=$VC --no-daemon --stacktrace
+          ls -la app/build/outputs/apk/release/
 
       - name: Preparar
         run: |
           mkdir -p publicar
-          cp freeplay-movil/build/outputs/apk/release/*.apk publicar/FreePlay-prueba.apk
+          cp app/build/outputs/apk/release/*.apk publicar/FreePlay-prueba.apk
           echo "$VC" > publicar/version.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: FreePlay-prueba-${{ env.VC }}
-          path: SmartTube/publicar/*
+          path: FreePlay-Movil/publicar/*
 
       - name: Publicar en el release de prueba
         env:

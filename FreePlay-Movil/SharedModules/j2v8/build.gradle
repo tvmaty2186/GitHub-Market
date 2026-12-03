@@ -1,0 +1,9 @@
+// Vacío a propósito: el j2v8 real (115 MB) solo lo usan las variantes stbeta/ststable de SmartTube.
+// La app del celular usa la variante stfdroid, que no lo necesita. Existe solo para que Gradle lo encuentre.
+apply from: '../constants.gradle'
+apply plugin: 'com.android.library'
+
+android {
+    compileSdkVersion project.ext.compileSdkVersion
+    defaultConfig { minSdkVersion project.ext.minSdkVersion }
+}
