@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string translatable="false" name="app_name"><![CDATA[Juegos sin publicidad TV]]></string>
-    <string translatable="false" name="browse_title"><![CDATA[Juegos sin publicidad TV]]></string>
+    <string translatable="false" name="app_name"><![CDATA[Free Play]]></string>
+    <string translatable="false" name="browse_title"><![CDATA[Free Play]]></string>
     <!-- Búsqueda por voz del televisor: tiene que coincidir con el paquete de esta variante -->
-    <string translatable="false" name="search_label">Juegos sin publicidad TV</string>
+    <string translatable="false" name="search_label">Free Play</string>
     <string translatable="false" name="settings_description">SmartTube Videos</string>
     <string translatable="false" name="search_authority">ar.maty.juegossinpublicidad.tv.search_provider</string>
 </resources>

@@ -132,7 +132,7 @@ public final class ReporteErrores {
     /** Arma el reporte completo en texto. Tarda un poco (lee el log): llamar fuera del hilo principal. */
     public static String build(Context c) {
         StringBuilder sb = new StringBuilder();
-        sb.append("=== REPORTE Juegos sin publicidad TV (SmartTube) ===\n");
+        sb.append("=== REPORTE Free Play (SmartTube) ===\n");
         sb.append("Fecha: ").append(new Date()).append('\n');
         sb.append("Versión app: ").append(version(c)).append('\n');
         sb.append("Paquete: ").append(c.getPackageName()).append('\n');
