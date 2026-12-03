@@ -3,7 +3,7 @@ name: Estadisticas Juegos sin publicidad
 on:
   workflow_dispatch:
   push:
-    branches: [juegos-sin-publicidad]
+    branches: [ccr-8052f502-br2uia]
     paths: ['.github/workflows/estadisticas.yml']
   schedule:
     - cron: '7 3 * * *'   # todos los días ~00:07 hora Argentina (solo corre si este archivo está en la rama principal)
@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: juegos-sin-publicidad
+          ref: ${{ github.event.repository.default_branch }}
       - name: Contar celulares activos
         env:
           GH_TOKEN: ${{ github.token }}

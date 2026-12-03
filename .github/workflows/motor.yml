@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: juegos-sin-publicidad
+          ref: ${{ github.event.repository.default_branch }}
 
       - name: ¿Hay motor nuevo?
         id: v
@@ -54,4 +54,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "Motor GeckoView ${{ steps.v.outputs.nueva }} (actualización automática)"
           git push
-          gh workflow run apk-juegos.yml --ref juegos-sin-publicidad
+          gh workflow run apk-juegos.yml --ref ${{ github.event.repository.default_branch }}
