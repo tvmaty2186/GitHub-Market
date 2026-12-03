@@ -1,0 +1,60 @@
+name: APK celular de PRUEBA (FreePlay sin Firefox)
+
+# Compila la app del celular nueva (SmartTube/freeplay-movil) y la sube a un release
+# de PRUEBA aparte. NO toca "apk-juegos": los celulares no la reciben hasta aprobarla.
+on:
+  push:
+    paths:
+      - 'SmartTube/**'
+      - '.github/workflows/apk-celular-prueba.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: celular-prueba
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: SmartTube
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Compilar
+        run: |
+          # Mayor que la versión actual del celular (177) y separada de la tele (1000+).
+          VC=$((2000 + ${{ github.run_number }}))
+          echo "VC=$VC" >> $GITHUB_ENV
+          chmod +x gradlew
+          ./gradlew :freeplay-movil:assembleRelease -Pmovil -Pvc=$VC --no-daemon --stacktrace
+          ls -la freeplay-movil/build/outputs/apk/release/
+
+      - name: Preparar
+        run: |
+          mkdir -p publicar
+          cp freeplay-movil/build/outputs/apk/release/*.apk publicar/FreePlay-prueba.apk
+          echo "$VC" > publicar/version.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FreePlay-prueba-${{ env.VC }}
+          path: SmartTube/publicar/*
+
+      - name: Publicar en el release de prueba
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd publicar
+          gh release view prueba-celular >/dev/null 2>&1 || gh release create prueba-celular --prerelease --title "FreePlay celular (PRUEBA)" --notes "Versión de prueba sin Firefox. No se instala sola: bajala a mano." --target "${{ github.sha }}"
+          gh release upload prueba-celular FreePlay-prueba.apk version.txt --clobber
