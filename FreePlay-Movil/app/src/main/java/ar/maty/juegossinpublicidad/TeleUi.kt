@@ -58,7 +58,7 @@ class TeleUi(
     private val barraPlay = ImageView(a).apply { setColorFilter(Color.WHITE); setPadding(dp(8), dp(8), dp(8), dp(8)); setOnClickListener { Tele.alternar() } }
 
     init {
-        barra.addView(ImageView(a).apply { setImageResource(R.drawable.ic_cast); setColorFilter(acento) }, LinearLayout.LayoutParams(dp(24), dp(24)))
+        barra.addView(ImageView(a).apply { setImageResource(R.drawable.ic_tele); setColorFilter(acento) }, LinearLayout.LayoutParams(dp(24), dp(24)))
         barra.addView(barraTv, LinearLayout.LayoutParams(0, -2, 1f))
         barra.addView(barraPlay, LinearLayout.LayoutParams(dp(42), dp(42)))
         barra.addView(ImageView(a).apply {
@@ -70,7 +70,7 @@ class TeleUi(
 
     /** Un botón de transmitir (se pinta del color de la pantalla mientras se transmite). */
     fun boton(): ImageView = ImageView(a).apply {
-        setImageResource(R.drawable.ic_cast); setPadding(dp(10), dp(10), dp(10), dp(10))
+        setImageResource(R.drawable.ic_tele); setPadding(dp(10), dp(10), dp(10), dp(10))
         contentDescription = "Ver en la tele"
         setOnClickListener { abrir() }
     }.also { iconos += it; pintar() }
@@ -104,11 +104,11 @@ class TeleUi(
         val teles = Tele.guardadas(a)
         if (teles.isEmpty()) { agregar(); return }
         val h = Hoja(a, "Ver en la tele", "Elegí la tele", acento = acento)
-        teles.forEach { p -> h.item(R.drawable.ic_cast, p.nombre, sub = "Tocá para conectar") { conectar(p) } }
+        teles.forEach { p -> h.item(R.drawable.ic_tele, p.nombre, sub = "Tocá para conectar") { conectar(p) } }
         h.item(R.drawable.ic_playlist_add, "Agregar otra tele", sub = "Con el código que muestra la tele", color = acento) { agregar() }
         h.item(R.drawable.ic_block, "Olvidar una tele", color = Hoja.GRIS) {
             val o = Hoja(a, "¿Cuál olvidar?", acento = acento)
-            teles.forEach { p -> o.item(R.drawable.ic_cast, p.nombre) { Tele.olvidar(a, p); aviso("Listo, la olvidé") } }
+            teles.forEach { p -> o.item(R.drawable.ic_tele, p.nombre) { Tele.olvidar(a, p); aviso("Listo, la olvidé") } }
             o.show()
         }
         h.show()

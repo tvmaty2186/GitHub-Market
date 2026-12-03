@@ -163,7 +163,7 @@ object Music {
         h.item(R.drawable.ic_mix, "Mix de temas parecidos") { mix(a, t) }
         h.item(if (fav) R.drawable.ic_like else R.drawable.ic_like_outline, if (fav) "Quitar de Me gusta" else "Me gusta") { toggleFavorite(a, t); done() }
         h.item(R.drawable.ic_playlist_add, "Agregar a una lista") { pickList(a, t, done) }
-        if (!Tele.conectada) h.item(R.drawable.ic_cast, "Escuchar en la tele") { TeleUi.de(a)?.abrir(t) }
+        if (!Tele.conectada) h.item(R.drawable.ic_tele, "Escuchar en la tele") { TeleUi.de(a)?.abrir(t) }
         h.item(R.drawable.ic_share, "Compartir") {
             a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, "${t.title} — ${t.artist}\nhttps://music.youtube.com/watch?v=${t.id}"), "Compartir tema"))

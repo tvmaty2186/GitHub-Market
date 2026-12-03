@@ -138,7 +138,7 @@ class YouTubeActivity : Activity() {
         }.also { botones.addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) }) }
         chip(R.drawable.ic_prev, "") { Engine.prev() }
         chip(R.drawable.ic_next, "Siguiente") { Engine.next() }
-        chip(R.drawable.ic_cast, "Tele") { teleUi.abrir() }
+        chip(R.drawable.ic_tele, "Tele") { teleUi.abrir() }
         capChip = chip(R.drawable.ic_library, "Capítulos") { capitulos() }
         chip(R.drawable.ic_more, "Comentarios") { comentarios() }
         chip(R.drawable.ic_home, "Canal") { verCanal() }
@@ -275,7 +275,7 @@ class YouTubeActivity : Activity() {
             h.item(R.drawable.ic_history, "Historial de YouTube") { tabSel = 2; mostrarLista("Historial") { cb -> Yt.historial(this, cb) }; pintarBarra() }
         } else h.item(R.drawable.ic_person, "Iniciar sesión con Google", sub = "Tus suscripciones, listas e historial", color = Hoja.TURQUESA) { iniciarSesion() }
         h.item(R.drawable.ic_history, "Visto en este celular") { tabSel = 2; mostrarLista("Visto en este celular") { cb -> cb(Music.history(this, "hv")) }; pintarBarra() }
-        h.item(R.drawable.ic_cast, if (Tele.conectada) "Control de la tele" else "Ver en la tele") { teleUi.abrir() }
+        h.item(R.drawable.ic_tele, if (Tele.conectada) "Control de la tele" else "Ver en la tele") { teleUi.abrir() }
         h.item(R.drawable.ic_settings, "Opciones de YouTube", sub = "Calidad, subtítulos, SponsorBlock…") { opciones() }
         if (cuenta != null) h.item(R.drawable.ic_stop, "Cerrar sesión", color = Color.parseColor("#FF8A8A")) { cerrarSesion() }
         h.show()
@@ -391,7 +391,7 @@ class YouTubeActivity : Activity() {
         h.item(R.drawable.ic_play_white, if (Tele.conectada) "Ver en la tele" else "Ver ahora") { elegir(t) }
         if (Tele.conectada) h.item(R.drawable.ic_play_small, "Ver en el celular") {
             busqueda = null; search.setText(""); mostrado = ""; Engine.playVideo(this, t); render()
-        } else h.item(R.drawable.ic_cast, "Ver en la tele") { teleUi.abrir(t) }
+        } else h.item(R.drawable.ic_tele, "Ver en la tele") { teleUi.abrir(t) }
         h.item(R.drawable.ic_note_white, "Escuchar como música (solo audio)") { Engine.playMix(this, t); startActivity(Intent(this, MusicActivity::class.java)) }
         h.item(R.drawable.ic_share, "Compartir") {
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
@@ -414,7 +414,7 @@ class YouTubeActivity : Activity() {
         val video = Engine.hayAlgo() && !Engine.music
         val cuenta = Yt.cuenta()
         val h = Hoja(this, "YouTube", cuenta?.let { "Cuenta: $it" } ?: "Sin sesión iniciada")
-        h.item(R.drawable.ic_cast, if (Tele.conectada) "Control de la tele" else "Ver en la tele",
+        h.item(R.drawable.ic_tele, if (Tele.conectada) "Control de la tele" else "Ver en la tele",
             sub = Tele.actual?.let { "Conectado a ${it.nombre}" }) { teleUi.abrir() }
         if (video) {
             h.seccion("Este video")

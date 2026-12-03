@@ -26,6 +26,7 @@ class MusicActivity : Activity() {
     private val GRAY = Color.parseColor("#AAAAAA")
     private var tab = 0   // 0 Inicio · 1 Me gusta · 2 Listas · 3 Historial · 4 Bloqueados (desde el menú ⋮)
     private lateinit var scroll: ScrollView
+    private lateinit var buscador: EditText
     private lateinit var teleUi: TeleUi
     private val navBtns = ArrayList<Pair<ImageView, TextView>>()
     private var consulta = ""
@@ -63,12 +64,19 @@ class MusicActivity : Activity() {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(RED) }
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(4) })
-        top.addView(tv("Mi música", 21f, bold = true).apply { setPadding(dp(10), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(teleUi.boton(), LinearLayout.LayoutParams(dp(44), dp(44)))
-        top.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_search); setColorFilter(Color.WHITE); setPadding(dp(10), dp(10), dp(10), dp(10))
-            setOnClickListener { tab = 0; openName = null; render(); scroll.scrollTo(0, 0) }
-        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        // el buscador queda siempre fijo arriba (el reproductor se arma debajo)
+        buscador = EditText(this).apply {
+            hint = "Buscar temas o artistas"; setHintTextColor(Color.parseColor("#888888")); setTextColor(Color.WHITE)
+            textSize = 15f; isSingleLine = true
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            background = round(CARD, 20); setPadding(dp(14), dp(9), dp(8), dp(9))
+            Ui.start(this, R.drawable.ic_search, Color.parseColor("#888888"), 18)
+            setOnEditorActionListener { _, a, e ->
+                if (a == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH || e?.keyCode == android.view.KeyEvent.KEYCODE_ENTER) { buscarMusica(); true } else false
+            }
+        }
+        top.addView(buscador, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        top.addView(teleUi.boton(), LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(2) })
         outer.addView(top, LinearLayout.LayoutParams(-1, -2))
 
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(6), dp(16), dp(30)) }
@@ -117,7 +125,7 @@ class MusicActivity : Activity() {
     private fun opciones() {
         val cuenta = Yt.cuenta()
         val h = Hoja(this, "Música", cuenta?.let { "Cuenta: $it" } ?: "Sin sesión iniciada", acento = RED)
-        h.item(R.drawable.ic_cast, if (Tele.conectada) "Control de la tele" else "Escuchar en la tele",
+        h.item(R.drawable.ic_tele, if (Tele.conectada) "Control de la tele" else "Escuchar en la tele",
             sub = Tele.actual?.let { "Conectado a ${it.nombre}" }) { teleUi.abrir() }
         if (Engine.hayAlgo() && Engine.music) Engine.currentId?.let { id ->
             val t = Track(id, Engine.title ?: "", Engine.artist ?: "")
@@ -229,40 +237,28 @@ class MusicActivity : Activity() {
 
     // ---------- Explorar: buscar música y el inicio de YouTube Music ----------
 
+    private fun buscarMusica() {
+        val q = buscador.text.toString().trim()
+        if (q.isEmpty()) return
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(buscador.windowToken, 0)
+        buscador.clearFocus()
+        tab = 0; openName = null
+        consulta = q; resultados = emptyList(); buscando = true; render(); scroll.scrollTo(0, 0)
+        Yt.buscar(this, q, true) { l ->
+            if (consulta != q) return@buscar
+            buscando = false
+            resultados = l.filter { !Music.isBlocked(this, it.id) }
+            if (tab == 0) render()
+        }
+    }
+
     private fun explorar() {
-        val fila = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val et = EditText(this).apply {
-            hint = "Buscar temas o artistas"; setHintTextColor(Color.parseColor("#888888")); setTextColor(Color.WHITE)
-            setText(consulta); textSize = 16f; isSingleLine = true
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
-            background = round(CARD, 20); setPadding(dp(16), dp(11), dp(16), dp(11))
-        }
-        val hacer = {
-            val q = et.text.toString().trim()
-            if (q.isNotEmpty()) {
-                (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(et.windowToken, 0)
-                consulta = q; resultados = emptyList(); buscando = true; render()
-                Yt.buscar(this, q, true) { l ->
-                    if (consulta != q) return@buscar
-                    buscando = false
-                    resultados = l.filter { !Music.isBlocked(this, it.id) }
-                    if (tab == 0) render()
-                }
-            }
-        }
-        et.setOnEditorActionListener { _, a, _ -> if (a == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) { hacer(); true } else false }
-        fila.addView(et, LinearLayout.LayoutParams(0, -2, 1f))
-        fila.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_search); setColorFilter(Color.WHITE); setPadding(dp(10), dp(10), dp(10), dp(10))
-            setOnClickListener { hacer() }
-        }, LinearLayout.LayoutParams(dp(46), dp(46)))
-        add(fila, 14)
 
         val r = resultados
         if (r != null) {
             val h = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            h.addView(tv("Resultados", 20f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-            h.addView(pill("✕ Cerrar", false) { consulta = ""; resultados = null; buscando = false; render() })
+            h.addView(tv("Resultados: $consulta", 20f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
+            h.addView(pill("✕ Cerrar", false) { consulta = ""; buscador.setText(""); resultados = null; buscando = false; render() })
             add(h, 10)
             when {
                 buscando -> empty("Buscando…", "")
