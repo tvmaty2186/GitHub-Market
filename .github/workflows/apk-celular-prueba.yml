@@ -5,6 +5,8 @@ name: APK celular de PRUEBA (FreePlay sin Firefox)
 # Nada de SmartTube/ (la tele) dispara esta compilación, y esta no dispara la de la tele.
 on:
   push:
+    # En la rama principal no: ahí se compila la versión para todos (apk-celular.yml).
+    branches-ignore: [ccr-8052f502-br2uia]
     paths:
       - 'FreePlay-Movil/**'
       - '.github/workflows/apk-celular-prueba.yml'
@@ -34,8 +36,8 @@ jobs:
 
       - name: Compilar
         run: |
-          # Mayor que la versión actual del celular (177) y separada de la tele (1000+).
-          VC=$((2000 + ${{ github.run_number }}))
+          # Minutos desde 2026: siempre sube, sea de prueba o la oficial (y es mayor que la 177 vieja).
+          VC=$(( ($(date +%s) - 1767225600) / 60 ))
           echo "VC=$VC" >> $GITHUB_ENV
           chmod +x gradlew
           # Si Maven Central contesta "demasiados pedidos", espera y reintenta.

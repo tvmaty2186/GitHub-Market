@@ -1,0 +1,64 @@
+name: APK celular (FreePlay) - PUBLICAR PARA TODOS
+
+# Compila FreePlay-Movil/ y lo publica en "apk-juegos": todos los celulares lo reciben como actualización.
+# Solo corre en la rama principal. Lo nuevo se prueba antes en la rama de trabajo (apk-celular-prueba.yml)
+# y recién cuando anda se pasa a la principal.
+on:
+  push:
+    branches: [ccr-8052f502-br2uia]
+    paths:
+      - 'FreePlay-Movil/**'
+      - '.github/workflows/apk-celular.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: FreePlay-Movil
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Compilar
+        run: |
+          # Minutos desde 2026: siempre sube (mayor que la 177 vieja y que las de prueba anteriores).
+          VC=$(( ($(date +%s) - 1767225600) / 60 ))
+          echo "VC=$VC" >> $GITHUB_ENV
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease -Pvc=$VC --no-daemon || (sleep 90 && ./gradlew :app:assembleRelease -Pvc=$VC --no-daemon --stacktrace)
+
+      - name: Preparar
+        run: |
+          mkdir -p publicar
+          # Mismo nombre de siempre: el actualizador de la app baja este archivo.
+          cp app/build/outputs/apk/release/*.apk publicar/JuegosSinPublicidad.apk
+          echo "$VC" > publicar/version.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FreePlay-${{ env.VC }}
+          path: FreePlay-Movil/publicar/*
+
+      - name: Publicar (los celulares lo toman como actualización)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd publicar
+          gh release view apk-juegos >/dev/null 2>&1 || gh release create apk-juegos --title "Juegos sin publicidad" --notes "Celular: JuegosSinPublicidad.apk. Televisor Android: JuegosSinPublicidad-TV.apk." --target "${{ github.sha }}"
+          # Primero el APK y al final el número de versión (si no, un celular podría ver la versión nueva antes que el archivo).
+          gh release upload apk-juegos JuegosSinPublicidad.apk --clobber
+          gh release upload apk-juegos version.txt --clobber
