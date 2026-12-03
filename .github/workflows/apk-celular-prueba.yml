@@ -4,12 +4,8 @@ name: APK celular de PRUEBA (FreePlay sin Firefox)
 # y la sube a un release de PRUEBA aparte. NO toca "apk-juegos": los celulares no la reciben hasta aprobarla.
 # Nada de SmartTube/ (la tele) dispara esta compilación, y esta no dispara la de la tele.
 on:
-  push:
-    # En la rama principal no: ahí se compila la versión para todos (apk-celular.yml).
-    branches-ignore: [ccr-8052f502-br2uia]
-    paths:
-      - 'FreePlay-Movil/**'
-      - '.github/workflows/apk-celular-prueba.yml'
+  # Ya no corre sola: se trabaja directo en la oficial (apk-celular.yml).
+  # Queda para usarla a mano si algún día hace falta probar algo aparte.
   workflow_dispatch:
 
 permissions:
