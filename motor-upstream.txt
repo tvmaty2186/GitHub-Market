@@ -1,0 +1,5 @@
+# Versión de SmartTube (de yuliskov) que usan FreePlay celular y FreePlay TV.
+# La actualiza sola la revisión semanal (.github/workflows/motor-semanal.yml). No tocar a mano.
+smarttube=674aca9b36b4c58aa29d68006d00d98122a9120f
+mediaservicecore=04c8dff1c433a31590953d3e667ab62cb978bb84
+sharedmodules=3ba376dd50714984705314680d9a28a24c06a96d

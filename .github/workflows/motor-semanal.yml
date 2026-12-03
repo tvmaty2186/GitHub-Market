@@ -1,0 +1,167 @@
+name: Revisión semanal del motor (parches de SmartTube)
+
+# Una vez por semana se fija si el creador de SmartTube (yuliskov) sacó cambios, que es
+# lo que arregla las cosas cuando YouTube cambia algo. Si hay cambios:
+#   1. Los trae al motor del celular (FreePlay-Movil/) y de la tele (SmartTube/).
+#   2. Compila las dos apps para ver que anden.
+#   3. Si compilan: los guarda en la rama principal y publica las dos apps (se actualizan solas)
+#      y avisa con un "issue" en GitHub (llega por mail).
+#   4. Si no compilan o no se pueden aplicar solos: no publica nada y avisa con un issue para revisarlo.
+on:
+  schedule:
+    - cron: '23 12 * * 1'   # lunes 9:23 de Argentina
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: motor-semanal
+  cancel-in-progress: false
+
+env:
+  PRINCIPAL: ccr-8052f502-br2uia
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRINCIPAL }}
+          fetch-depth: 1
+
+      - name: ¿Hay cambios nuevos en SmartTube?
+        id: ver
+        run: |
+          source <(grep -v '^#' motor-upstream.txt)
+          echo "viejo_st=$smarttube" >> $GITHUB_OUTPUT
+          echo "viejo_msc=$mediaservicecore" >> $GITHUB_OUTPUT
+          echo "viejo_sm=$sharedmodules" >> $GITHUB_OUTPUT
+          git clone -q --filter=blob:none https://github.com/yuliskov/SmartTube /tmp/st
+          cd /tmp/st
+          NUEVO_ST=$(git rev-parse HEAD)
+          NUEVO_MSC=$(git ls-tree HEAD MediaServiceCore | awk '{print $3}')
+          NUEVO_SM=$(git ls-tree HEAD SharedModules | awk '{print $3}')
+          echo "nuevo_st=$NUEVO_ST" >> $GITHUB_OUTPUT
+          echo "nuevo_msc=$NUEVO_MSC" >> $GITHUB_OUTPUT
+          echo "nuevo_sm=$NUEVO_SM" >> $GITHUB_OUTPUT
+          if [ "$NUEVO_ST" = "$smarttube" ] && [ "$NUEVO_MSC" = "$mediaservicecore" ] && [ "$NUEVO_SM" = "$sharedmodules" ]; then
+            echo "Todo al día, no hay nada para hacer."
+            echo "hay=no" >> $GITHUB_OUTPUT
+          else
+            echo "hay=si" >> $GITHUB_OUTPUT
+            { echo "cambios<<FIN"; git log --format='- %ad %s' --date=short "$smarttube..$NUEVO_ST" | head -40; echo "FIN"; } >> $GITHUB_OUTPUT
+          fi
+
+      - name: Traer el motor nuevo
+        if: steps.ver.outputs.hay == 'si'
+        id: traer
+        run: |
+          set -e
+          traer() {  # repo commit carpeta
+            mkdir -p "$3" && cd "$3" && git init -q && git remote add origin "$1"
+            git fetch -q --depth 1 origin "$2" && git checkout -q FETCH_HEAD && cd - >/dev/null
+          }
+          traer https://github.com/yuliskov/MediaServiceCore ${{ steps.ver.outputs.nuevo_msc }} /tmp/msc
+          traer https://github.com/yuliskov/SharedModules ${{ steps.ver.outputs.nuevo_sm }} /tmp/sm
+
+          # Tele: el motor completo, tal cual (no lo modificamos)
+          rsync -a --delete --exclude .git --exclude SharedModules /tmp/msc/ SmartTube/MediaServiceCore/
+          rsync -a --delete --exclude .git /tmp/sm/ SmartTube/SharedModules/
+
+          # Celular: solo los módulos que usa (sin pruebas; j2v8 queda vacío a propósito)
+          for m in youtubeapi mediaserviceinterfaces; do
+            rsync -a --delete --exclude src/test --exclude src/androidTest /tmp/msc/$m/ FreePlay-Movil/MediaServiceCore/$m/
+          done
+          for m in sharedutils sharedtests commons-io-2.8.0; do
+            rsync -a --delete --exclude src/test --exclude src/androidTest /tmp/sm/$m/ FreePlay-Movil/SharedModules/$m/
+          done
+          cp /tmp/sm/constants.gradle FreePlay-Movil/SharedModules/constants.gradle
+
+          # La app de la tele (lo que no es motor) tiene cambios nuestros: se intenta aplicar el parche encima.
+          cd /tmp/st
+          git diff --binary ${{ steps.ver.outputs.viejo_st }} ${{ steps.ver.outputs.nuevo_st }} -- . ':(exclude)MediaServiceCore' ':(exclude)SharedModules' > /tmp/app.patch
+          cd - >/dev/null
+          if [ ! -s /tmp/app.patch ]; then
+            echo "app=nada" >> $GITHUB_OUTPUT
+          elif git apply --directory=SmartTube --check /tmp/app.patch 2>/tmp/app.err; then
+            git apply --directory=SmartTube /tmp/app.patch
+            echo "app=aplicado" >> $GITHUB_OUTPUT
+          else
+            cat /tmp/app.err
+            echo "app=manual" >> $GITHUB_OUTPUT
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.ver.outputs.hay == 'si'
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Compilar el celular
+        if: steps.ver.outputs.hay == 'si'
+        id: celular
+        working-directory: FreePlay-Movil
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease -Pvc=1 --no-daemon || (sleep 90 && ./gradlew :app:assembleRelease -Pvc=1 --no-daemon --stacktrace)
+
+      - name: Compilar la tele
+        if: steps.ver.outputs.hay == 'si'
+        id: tele
+        working-directory: SmartTube
+        run: |
+          {
+            echo "storeFile=$PWD/smarttubetv/juegos.jks"
+            echo "storePassword=juegos123"
+            echo "keyAlias=juegos"
+            echo "keyPassword=juegos123"
+          } > keystore.properties
+          chmod +x gradlew
+          ./gradlew assembleStjuegosRelease -Pvc=1000 --no-daemon || (sleep 60 && ./gradlew assembleStjuegosRelease -Pvc=1000 --no-daemon)
+          rm -f keystore.properties
+
+      - name: Guardar y publicar las dos apps
+        if: steps.ver.outputs.hay == 'si' && success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUEVO: ${{ steps.ver.outputs.nuevo_st }}
+        run: |
+          git config user.name "Revisión semanal"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          {
+            echo "# Versión de SmartTube (de yuliskov) que usan FreePlay celular y FreePlay TV."
+            echo "# La actualiza sola la revisión semanal (.github/workflows/motor-semanal.yml). No tocar a mano."
+            echo "smarttube=${{ steps.ver.outputs.nuevo_st }}"
+            echo "mediaservicecore=${{ steps.ver.outputs.nuevo_msc }}"
+            echo "sharedmodules=${{ steps.ver.outputs.nuevo_sm }}"
+          } > motor-upstream.txt
+          git add -A motor-upstream.txt FreePlay-Movil SmartTube
+          git commit -q -m "Motor al día con SmartTube ${NUEVO:0:9} (revisión semanal)" || { echo "Nada que guardar"; exit 0; }
+          git push origin HEAD:${{ env.PRINCIPAL }}
+          # Lo que sube este proceso no dispara las otras compilaciones solo: se las pide a mano.
+          gh workflow run apk-celular.yml --ref ${{ env.PRINCIPAL }}
+          gh workflow run apk-smarttube-tv.yml --ref ${{ env.PRINCIPAL }}
+          APP="${{ steps.traer.outputs.app }}"
+          NOTA=""
+          [ "$APP" = "manual" ] && NOTA=$'\n\n⚠️ El motor se actualizó, pero hay cambios en la app de la tele que no se pudieron aplicar solos (chocan con nuestros cambios). Conviene revisarlos.'
+          gh issue create --title "✅ Motor actualizado: se publicaron las apps nuevas" --body "SmartTube sacó cambios esta semana. Ya se trajeron, compilaron bien y se están publicando el celular y la tele (se actualizan solos).
+
+          Cambios de SmartTube:
+          ${{ steps.ver.outputs.cambios }}$NOTA"
+
+      - name: Avisar que hay que revisarlo a mano
+        if: failure() && steps.ver.outputs.hay == 'si'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "⚠️ Hay un parche de SmartTube que no se pudo aplicar solo" --body "La revisión semanal encontró cambios nuevos de SmartTube, pero algo falló al traerlos o al compilar. No se publicó nada: las apps siguen como estaban.
+
+          Detalle: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          Cambios de SmartTube:
+          ${{ steps.ver.outputs.cambios }}"
