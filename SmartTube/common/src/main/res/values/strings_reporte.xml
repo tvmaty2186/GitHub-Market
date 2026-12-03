@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reporte_errores_qr" translatable="false">Reporte de errores (QR)</string>
+</resources>

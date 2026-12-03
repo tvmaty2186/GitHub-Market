@@ -84,6 +84,8 @@ public class MainApplication extends MultiDexApplication implements Configuratio
             }
         }
 
+        // Guarda los cierres inesperados para el reporte de errores por QR (Ajustes)
+        com.liskovsoft.smartyoutubetv2.common.misc.reporte.ReporteErrores.install(this);
         setupGlobalExceptionHandler();
         setupViewManager();
         // A live stream with only a SABR URL is asked its head over it, before the player exists (e.g. a prefetch)

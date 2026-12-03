@@ -68,6 +68,11 @@ public class AppDataSourceManager {
         settingItems.add(new SettingsItem(
                 context.getString(R.string.app_backup_restore), () -> BackupSettingsPresenter.instance(context).show(), R.drawable.settings_backup));
 
+        settingItems.add(new SettingsItem(
+                context.getString(R.string.reporte_errores_qr), () -> context.startActivity(
+                        new android.content.Intent(context, com.liskovsoft.smartyoutubetv2.common.misc.reporte.ReporteQrActivity.class)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)), R.drawable.settings_about));
+
         if (Helpers.equalsAny(context.getPackageName(), Utils.KNOWN_PACKAGES)) {
             settingItems.add(new SettingsItem(
                     context.getString(R.string.settings_about), () -> AboutSettingsPresenter.instance(context).show(), R.drawable.settings_about));

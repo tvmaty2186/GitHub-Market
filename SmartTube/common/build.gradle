@@ -102,5 +102,7 @@ dependencies {
 
     implementation project(':appupdatechecker2')
 
+    implementation 'com.google.zxing:core:3.4.1' // código QR del reporte de errores
+
     implementation project(':slidableactivity') // https://github.com/r0adkll/Slidr
 }
