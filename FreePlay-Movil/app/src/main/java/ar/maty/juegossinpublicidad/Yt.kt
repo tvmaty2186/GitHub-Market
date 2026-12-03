@@ -111,12 +111,12 @@ object Yt {
     private fun juntar(que: String, segundos: Long = 15, bastan: Int = 80, o: () -> io.reactivex.Observable<List<MediaGroup>>?): List<Seccion> {
         // Lo que va llegando se guarda: si tarda demasiado (canales grandes llegan en muchas partes)
         // se usa lo que ya llegó, en vez de tirar todo como antes.
-        val llegado = java.util.Collections.synchronizedList(ArrayList<MediaGroup>())
+        val llegado = java.util.Collections.synchronizedList(ArrayList<List<MediaGroup>>())
         val listo = java.util.concurrent.CountDownLatch(1)
         var cantidad = 0
         val sub = try {
             o()?.subscribe(
-                { gs -> llegado.addAll(gs); cantidad += gs.sumOf { it.mediaItems?.size ?: 0 }; if (cantidad >= bastan) listo.countDown() },
+                { gs -> llegado.add(gs); cantidad += gs.sumOf { it.mediaItems?.size ?: 0 }; if (cantidad >= bastan) listo.countDown() },
                 { e -> AppLog.i("YouTube: $que: ${e.javaClass.simpleName} ${e.message ?: ""}".trim()); listo.countDown() },
                 { listo.countDown() })
         } catch (e: Throwable) { AppLog.e("YouTube: $que", e); null } ?: return emptyList()
