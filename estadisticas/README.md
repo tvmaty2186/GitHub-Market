@@ -1,11 +1,12 @@
 # 📊 Juegos sin publicidad — uso
 
-Cada celular cuenta **una vez por día** que abre la app. Actualizado: 04/12/2026 01:07
+Cada celular cuenta **una vez por día** que abre la app. Actualizado: 05/12/2026 08:47
 
-**Total de aperturas-día acumuladas:** 18
+**Total de aperturas-día acumuladas:** 20
 
 | Fecha | Celulares activos ese día |
 |---|---|
+| 2026-12-05 | 2 |
 | 2026-12-04 | 4 |
 | 2026-12-02 | 4 |
 | 2026-12-01 | 1 |
