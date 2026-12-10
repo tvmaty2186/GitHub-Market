@@ -3,6 +3,7 @@ package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
+import com.liskovsoft.smartyoutubetv2.common.misc.reporte.RegistroApp;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -205,6 +206,7 @@ public class VideoStateController extends BasePlayerController {
 
     @Override
     public void onEngineError(int type, int rendererIndex, Throwable error) {
+        RegistroApp.i("Error del reproductor: tipo " + type + ", parte " + rendererIndex + ": " + error);
         if (getPlayer() == null) {
             return;
         }
@@ -674,6 +676,13 @@ public class VideoStateController extends BasePlayerController {
         }
 
         getPlayer().setVolume(newVolume);
+
+        RegistroApp.i(String.format(java.util.Locale.US,
+                "Video %s: volumen guardado %.2f, auto %s (x%.2f)%s -> aplicado %.2f, quedó %.2f%s",
+                getVideo().videoId, getPlayerData().getPlayerVolume(),
+                getPlayerTweaksData().isPlayerAutoVolumeEnabled() ? "sí" : "no", getVideo().volume,
+                getVideo().isShorts ? ", short" : "", newVolume, getPlayer().getVolume(),
+                getPlayer().getVolume() < 0.01f ? "  <<< SIN SONIDO" : ""));
     }
 
     private void restorePitch() {

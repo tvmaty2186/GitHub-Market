@@ -35,6 +35,7 @@ public final class ReporteErrores {
     /** Guarda en un archivo cada cierre inesperado. Llamar lo antes posible al abrir la app. */
     public static void install(Context context) {
         final Context app = context.getApplicationContext();
+        RegistroApp.init(app);
         final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             try {
@@ -191,6 +192,7 @@ public final class ReporteErrores {
             sb.append("(no se pudieron leer: ").append(e.getMessage()).append(")\n");
         }
 
+        sb.append("\n=== REGISTRO DE LA APP ===\n").append(RegistroApp.texto());
         sb.append("\n=== LOG DEL SISTEMA (solo de esta app) ===\n").append(logcat());
         Log.i(TAG, "Reporte armado: " + sb.length() + " caracteres");
         return sb.toString();
