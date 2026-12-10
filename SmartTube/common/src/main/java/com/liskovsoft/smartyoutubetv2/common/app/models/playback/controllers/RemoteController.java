@@ -19,6 +19,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.BasePlayerContr
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerUI;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
+import com.liskovsoft.smartyoutubetv2.common.misc.reporte.RegistroApp;
 import com.liskovsoft.smartyoutubetv2.common.prefs.common.DataChangeBase.OnDataChange;
 import com.liskovsoft.smartyoutubetv2.common.prefs.RemoteControlData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
@@ -284,6 +285,7 @@ public class RemoteController extends BasePlayerController implements OnDataChan
         }
 
         Log.d(TAG, "Is remote connected: %s, command type: %s", mConnected, command.getType());
+        anotarComando(command);
 
         switch (command.getType()) {
             case Command.TYPE_OPEN_VIDEO:
@@ -418,6 +420,7 @@ public class RemoteController extends BasePlayerController implements OnDataChan
 
                 Utils.setVolume(getContext(), getPlayer(), volume);
                 mVolumeSelfChangeMs = System.currentTimeMillis();
+                RegistroApp.i("Celular: volumen pedido " + volume + " -> quedó en " + Utils.getVolume(getContext(), getPlayer()));
 
                 if (command.getDelta() != -1) { // using phone volume sliders
                     postVolumeChange(Utils.getVolume(getContext(), getPlayer()));
@@ -538,6 +541,29 @@ public class RemoteController extends BasePlayerController implements OnDataChan
             //new Handler(Looper.myLooper()).postDelayed(() -> getViewManager().movePlayerToForeground(), 5_000);
             Utils.postDelayed(() -> getViewManager().movePlayerToForeground(), 5_000);
         }
+    }
+
+    private static final String[] NOMBRES_COMANDOS = {
+            "abrir video", "ir a", "play", "pausa", "pedir estado", "conectado", "desconectado",
+            "actualizar lista", "siguiente", "anterior", "volumen", "en espera", "detener", "flechas", "voz", "subtítulos"};
+
+    private void anotarComando(Command command) {
+        int type = command.getType();
+        if (type == Command.TYPE_IDLE || type == Command.TYPE_UNDEFINED || type == Command.TYPE_DPAD) {
+            return; // llegan muy seguido y no dicen nada del audio
+        }
+        String nombre = type >= 0 && type < NOMBRES_COMANDOS.length ? NOMBRES_COMANDOS[type] : String.valueOf(type);
+        StringBuilder sb = new StringBuilder("Celular: ").append(nombre);
+        if (type == Command.TYPE_OPEN_VIDEO) {
+            sb.append(" ").append(command.getVideoId()).append(" desde ").append(command.getCurrentTimeMs() / 1000).append("s");
+        } else if (type == Command.TYPE_VOLUME) {
+            sb.append(" ").append(command.getVolume()).append(command.getDelta() != -1 ? " (delta " + command.getDelta() + ")" : "");
+        } else if (type == Command.TYPE_CONNECTED || type == Command.TYPE_DISCONNECTED) {
+            sb.append(" (").append(command.getDeviceName()).append(")");
+        }
+        sb.append(getPlayer() != null ? " · reproductor abierto, volumen " + Utils.getVolume(getContext(), getPlayer())
+                : " · sin reproductor abierto");
+        RegistroApp.i(sb.toString());
     }
 
     private void registerVolumeObserver() {

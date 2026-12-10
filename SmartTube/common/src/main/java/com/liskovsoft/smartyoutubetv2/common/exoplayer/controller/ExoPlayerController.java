@@ -34,6 +34,7 @@ import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackSelectorUti
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.MediaTrack;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.VideoTrack;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.ExoUtils;
+import com.liskovsoft.smartyoutubetv2.common.misc.reporte.RegistroApp;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 
@@ -51,6 +52,8 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
     private WeakReference<Video> mVideo;
     private final PlayerEventListener mEventListener;
     private SimpleExoPlayer mPlayer;
+    private boolean mLastPlayWhenReady;
+    private boolean mLastReady;
     private PlayerView mPlayerView;
     private VolumeBooster mVolumeBooster;
     private boolean mIsEnded;
@@ -319,6 +322,8 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
 
         notifyOnVideoLoad();
 
+        anotarPistas(trackSelections);
+
         for (TrackSelection selection : trackSelections.getAll()) {
             if (selection != null) {
                 // EXO: 2.12.1
@@ -338,6 +343,27 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
         // Manage audio focus. E.g. use Spotify when audio is disabled. (NOT NEEDED!!!)
         //MediaTrack audioTrack = mTrackSelectorManager.getAudioTrack();
         //ExoPlayerInitializer.enableAudioFocus(mPlayer, audioTrack != null && !audioTrack.isEmpty());
+    }
+
+    /** Para el reporte: qué pistas eligió el reproductor. Si no hay de audio, el video se ve mudo. */
+    private void anotarPistas(TrackSelectionArray trackSelections) {
+        try {
+            StringBuilder sb = new StringBuilder("Pistas elegidas:");
+            boolean hayAudio = false;
+            for (TrackSelection selection : trackSelections.getAll()) {
+                if (selection == null || selection.length() == 0) continue;
+                Format f = selection.getFormat(0);
+                String mime = f.sampleMimeType != null ? f.sampleMimeType : f.containerMimeType;
+                if (mime != null && mime.startsWith("audio/")) hayAudio = true;
+                sb.append(" [").append(mime).append(' ').append(f.codecs != null ? f.codecs : "")
+                        .append(" id=").append(f.id).append(f.bitrate > 0 ? " " + f.bitrate / 1000 + "kbps" : "").append(']');
+            }
+            if (!hayAudio) sb.append("  <<< SIN PISTA DE AUDIO");
+            sb.append(" · volumen ").append(mPlayer != null ? String.format(java.util.Locale.US, "%.2f", mPlayer.getVolume()) : "?");
+            RegistroApp.i(sb.toString());
+        } catch (Exception e) {
+            RegistroApp.i("Pistas elegidas: no se pudieron leer (" + e + ")");
+        }
     }
 
     private void notifyOnVideoLoad() {
@@ -371,6 +397,14 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
     public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "onPlayerStateChanged: " + TrackSelectorUtil.stateToString(playbackState));
+        }
+
+        if (playWhenReady != mLastPlayWhenReady || (playbackState == Player.STATE_READY) != mLastReady) {
+            mLastPlayWhenReady = playWhenReady;
+            mLastReady = playbackState == Player.STATE_READY;
+            RegistroApp.i("Reproductor: " + TrackSelectorUtil.stateToString(playbackState)
+                    + (playWhenReady ? ", reproduciendo" : ", en pausa")
+                    + (mPlayer != null ? String.format(java.util.Locale.US, ", volumen %.2f", mPlayer.getVolume()) : ""));
         }
 
         boolean isPlayPressed = Player.STATE_READY == playbackState && playWhenReady;

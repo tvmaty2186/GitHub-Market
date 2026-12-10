@@ -366,13 +366,13 @@ public class Utils {
     public static int getVolume(Context context, PlayerManager player) {
         if (context != null) {
             if (isGlobalVolumeFixed(context)) {
-                return getPlayerVolume(player);
+                return getPlayerVolume(context, player);
             } else {
                 try {
                     return getGlobalVolume(context);
                 } catch (SecurityException e) {
                     // Permission denial: writing to settings requires:android.permission.WRITE_SECURE_SETTINGS
-                    return getPlayerVolume(player);
+                    return getPlayerVolume(context, player);
                 }
             }
         }
@@ -380,9 +380,11 @@ public class Utils {
         return 100;
     }
 
-    private static int getPlayerVolume(PlayerManager player) {
+    private static int getPlayerVolume(Context context, PlayerManager player) {
         if (player == null) {
-            return -1;
+            // Sin video abierto: informar el volumen guardado (antes mandaba -1 y el celular no sabía el volumen real).
+            float saved = context != null ? com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData.instance(context).getPlayerVolume() : 1f;
+            return Math.max(0, Math.min(100, Math.round(saved * 100)));
         }
         return (int)(player.getVolume() * 100);
     }
@@ -414,11 +416,19 @@ public class Utils {
 
     @SuppressLint("StringFormatMatches")
     private static void setPlayerVolume(Context context, PlayerManager player, int volume) {
+        volume = Math.min(volume, 100);
+
+        // Guardarlo para que el próximo video siga con este volumen (antes volvía al anterior).
+        // El 0 no se guarda: si no, todos los videos siguientes arrancarían mudos.
+        if (volume > 0) {
+            com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData.instance(context).setPlayerVolume(volume / 100f);
+        }
+
         if (player == null) {
             return;
         }
         player.setVolume(volume / 100f);
-        MessageHelpers.showMessage(context, context.getString(R.string.volume, getPlayerVolume(player)));
+        MessageHelpers.showMessage(context, context.getString(R.string.volume, getPlayerVolume(context, player)));
     }
 
     public static void volumeUp(Context context, PlayerManager player, boolean up) {
